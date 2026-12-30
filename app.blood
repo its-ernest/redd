@@ -1,0 +1,94 @@
+namespace redd
+
+/// A redd application: a router plus the entry points to register and run routes.
+pub struct App {
+    priv router: redd.router.Router,
+}
+
+pub fn App.new() -> App {
+    App { router: redd.router.Router.new() }
+}
+
+pub fn App.len(app: App) -> u64 {
+    app.router.len()
+}
+
+pub fn App.route(
+    mut app: App,
+    method: redd.http.Method,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.add(method, pattern, handler)?
+}
+
+pub fn App.get(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.get(pattern, handler)?
+}
+
+pub fn App.post(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.post(pattern, handler)?
+}
+
+pub fn App.put(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.put(pattern, handler)?
+}
+
+pub fn App.patch(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.patch(pattern, handler)?
+}
+
+pub fn App.delete(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.delete(pattern, handler)?
+}
+
+pub fn App.head(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.head(pattern, handler)?
+}
+
+pub fn App.options(
+    mut app: App,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    app.router.options(pattern, handler)?
+}
+
+pub fn App.resolve(app: App, method: redd.http.Method, path: str) -> redd.router.Resolved {
+    app.router.resolve(method, path)
+}
+
+/// Runs a request through routing and its handler.
+pub fn App.handle(app: App, move request: redd.http.Request) -> redd.http.Response {
+    app.router.dispatch(move request)
+}
+
+/// Convenience dispatch for a method and target such as `/users/7?tab=posts`.
+pub fn App.dispatch(app: App, method: redd.http.Method, target: str) -> redd.http.Response {
+    let request = redd.http.Request.new(method, target)
+    app.router.dispatch(move request)
+}

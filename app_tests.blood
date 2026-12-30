@@ -1,0 +1,53 @@
+namespace redd
+
+fn index(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("Hello, World!")
+}
+
+fn user(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("user ${req.param("id") ?? "?"}")
+}
+
+test "app registers and dispatches routes" {
+    let app = App.new()
+    app.get("/", index)?
+    app.get("/users/:id", user)?
+    assert app.len() == 2
+
+    let home = app.dispatch(redd.http.Method.Get, "/")
+    assert home.status == 200
+    assert home.body == "Hello, World!"
+
+    let by_id = app.handle(redd.http.Request.get("/users/9"))
+    assert by_id.body == "user 9"
+}
+
+test "inline handlers and all verbs" {
+    let app = App.new()
+    app.get("/hi", { _req, res => res.text("hi") })?
+    app.post("/hi", { _req, mut res => { res.status(201); res.text("made") } })?
+    app.put("/hi", { _req, mut res => res.text("put") })?
+
+    let got = app.dispatch(redd.http.Method.Get, "/hi")
+    assert got.body == "hi"
+
+    let posted = app.dispatch(redd.http.Method.Post, "/hi")
+    assert posted.status == 201 && posted.body == "made"
+
+    let missing = app.dispatch(redd.http.Method.Delete, "/hi")
+    assert missing.status == 405
+    assert missing.header("Allow") == .Some("GET, POST, PUT")
+}
+
+test "app reports duplicate routes" {
+    let app = App.new()
+    app.get("/", index)?
+    let duplicate = try {
+        app.get("/", index)?
+        false
+    } catch {
+        redd.errors.RouterError.DuplicateRoute { method, path } => method == "GET" && path == "/",
+        _ => ?,
+    }
+    assert duplicate
+}

@@ -1,0 +1,60 @@
+namespace redd.errors
+
+/// Failures while building a request or talking to an upstream server.
+@derive(Eq, Show)
+pub enum ClientError {
+    UnsupportedScheme { scheme: str },
+    InvalidUrl { url: str },
+    ConnectFailed { detail: str },
+    ConnectionClosed,
+    Timeout { after_ms: u64 },
+    TlsFailed { detail: str },
+    TooManyRedirects { limit: u64 },
+    RedirectLoop { url: str },
+    ProtocolError { detail: str },
+    PoolExhausted { limit: u64 },
+    Cancelled,
+}
+
+pub fn ClientError.category(e: ClientError) -> Category {
+    match e {
+        ClientError.UnsupportedScheme { .. } => Category.Client,
+        ClientError.InvalidUrl { .. } => Category.Client,
+        ClientError.ConnectFailed { .. } => Category.Client,
+        ClientError.ConnectionClosed => Category.Client,
+        ClientError.Timeout { .. } => Category.Client,
+        ClientError.TlsFailed { .. } => Category.Client,
+        ClientError.TooManyRedirects { .. } => Category.Client,
+        ClientError.RedirectLoop { .. } => Category.Client,
+        ClientError.ProtocolError { .. } => Category.Client,
+        ClientError.PoolExhausted { .. } => Category.Client,
+        ClientError.Cancelled => Category.Client,
+    }
+}
+
+pub fn ClientError.status_code(e: ClientError) -> u16 {
+    match e {
+        ClientError.UnsupportedScheme { .. } => 400,
+        ClientError.InvalidUrl { .. } => 400,
+        ClientError.ConnectFailed { .. } => 502,
+        ClientError.ConnectionClosed => 502,
+        ClientError.Timeout { .. } => 504,
+        ClientError.TlsFailed { .. } => 502,
+        ClientError.TooManyRedirects { .. } => 502,
+        ClientError.RedirectLoop { .. } => 502,
+        ClientError.ProtocolError { .. } => 502,
+        ClientError.PoolExhausted { .. } => 503,
+        ClientError.Cancelled => 503,
+    }
+}
+
+/// Whether retrying the operation could reasonably succeed.
+pub fn ClientError.is_retryable(e: ClientError) -> bool {
+    match e {
+        ClientError.ConnectFailed { .. } => true,
+        ClientError.ConnectionClosed => true,
+        ClientError.Timeout { .. } => true,
+        ClientError.PoolExhausted { .. } => true,
+        _ => false,
+    }
+}

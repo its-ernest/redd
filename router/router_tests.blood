@@ -1,0 +1,141 @@
+namespace redd.router
+
+fn hello(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("hello")
+}
+
+fn echo_id(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("id:${req.param("id") ?? "none"}")
+}
+
+fn echo_rest(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("rest:${req.param("rest") ?? "none"}")
+}
+
+fn echo_query(req: redd.http.Request, mut res: redd.http.Response) {
+    res.status(201)
+    res.text(req.query)
+}
+
+fn created(req: redd.http.Request, mut res: redd.http.Response) {
+    res.status(201)
+    res.text("created")
+}
+
+fn ok(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ok")
+}
+
+test "dispatches static routes" {
+    let router = Router.new()
+    router.get("/", hello)?
+    assert router.len() == 1
+    let res = router.dispatch(redd.http.Request.get("/"))
+    assert res.status == 200
+    assert res.body == "hello"
+}
+
+test "captures params, wildcards and query strings" {
+    let router = Router.new()
+    router.get("/users/:id", echo_id)?
+    router.get("/files/*rest", echo_rest)?
+    router.get("/search", echo_query)?
+
+    let by_id = router.dispatch(redd.http.Request.get("/users/42"))
+    assert by_id.body == "id:42"
+
+    let by_rest = router.dispatch(redd.http.Request.get("/files/a/b/c.txt"))
+    assert by_rest.body == "rest:a/b/c.txt"
+
+    let query = router.dispatch(redd.http.Request.get("/search?q=blood&page=2"))
+    assert query.status == 201
+    assert query.body == "q=blood&page=2"
+}
+
+test "static beats param beats wildcard" {
+    let router = Router.new()
+    router.get("/users/*rest", echo_rest)?
+    router.get("/users/:id", echo_id)?
+    router.get("/users/me", hello)?
+
+    assert router.dispatch(redd.http.Request.get("/users/me")).body == "hello"
+    assert router.dispatch(redd.http.Request.get("/users/7")).body == "id:7"
+    assert router.dispatch(redd.http.Request.get("/users/a/b")).body == "rest:a/b"
+}
+
+test "404 and 405 responses" {
+    let router = Router.new()
+    router.get("/only", ok)?
+    router.post("/only", created)?
+
+    let missing = router.dispatch(redd.http.Request.get("/nope"))
+    assert missing.status == 404
+    assert missing.body == "Not Found"
+
+    let wrong = router.dispatch(redd.http.Request.delete("/only"))
+    assert wrong.status == 405
+    assert wrong.body == "Method Not Allowed"
+    assert wrong.header("Allow") == .Some("GET, POST")
+}
+
+test "all common verbs register" {
+    let router = Router.new()
+    router.get("/v", ok)?
+    router.post("/v", ok)?
+    router.put("/v", ok)?
+    router.patch("/v", ok)?
+    router.delete("/v", ok)?
+    router.head("/v", ok)?
+    router.options("/v", ok)?
+    assert router.len() == 7
+    assert router.dispatch(redd.http.Request.new(redd.http.Method.Options, "/v")).body == "ok"
+}
+
+test "duplicate and conflicting routes are rejected" {
+    let router = Router.new()
+    router.get("/users/:id", echo_id)?
+    let duplicate = try {
+        router.get("/users/:id", echo_id)?
+        false
+    } catch {
+        redd.errors.RouterError.DuplicateRoute { method, path } => method == "GET" && path == "/users/:id",
+        _ => ?,
+    }
+    assert duplicate
+
+    let conflict = try {
+        router.get("/users/:name", echo_id)?
+        false
+    } catch {
+        redd.errors.RouterError.ConflictingRoute { method, path, existing } => method == "GET" && path == "/users/:name" && existing == "/users/:id",
+        _ => ?,
+    }
+    assert conflict
+
+    router.post("/users/:id", created)?
+    assert router.len() == 2
+}
+
+test "invalid patterns fail with router errors" {
+    let router = Router.new()
+    let empty = try {
+        router.get("", ok)?
+        false
+    } catch {
+        redd.errors.RouterError.EmptyPattern => true,
+        _ => ?,
+    }
+    assert empty
+
+    for bad in ["no-slash", "/a//b", "/a/", "/x/:bad-name", "/x/:id/:id", "/x/*rest/y", "/x/*", "/x/:"] {
+        let rejected = try {
+            router.get(bad, ok)?
+            false
+        } catch {
+            redd.errors.RouterError.InvalidPattern { pattern: _, reason: _ } => true,
+            _ => ?,
+        }
+        assert rejected
+    }
+    assert router.len() == 0
+}

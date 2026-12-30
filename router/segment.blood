@@ -1,0 +1,93 @@
+namespace redd.router
+
+/// One parsed route segment.
+@derive(Eq, Show)
+pub enum Segment {
+    Static { value: str },
+    Param { name: str },
+    Wildcard { name: str },
+}
+
+fn valid_name(name: str) -> bool {
+    if name.is_empty() {
+        return false
+    }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+fn parse_pattern(pattern: str) -> Vec<Segment> fails { redd.errors.RouterError } {
+    if pattern.is_empty() {
+        fail redd.errors.RouterError.EmptyPattern
+    }
+    if !pattern.starts_with("/") {
+        fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "path must start with '/'" }
+    }
+    let segments: Vec<Segment> = []
+    if pattern == "/" {
+        return segments
+    }
+    let raw = pattern.split("/")
+    let names: Vec<str> = []
+    for i in 1..raw.len() {
+        let part = raw[i]
+        if part.is_empty() {
+            fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "empty path segment" }
+        }
+        if part.starts_with(":") {
+            let name = part[1..]
+            if !valid_name(name) {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "invalid parameter name" }
+            }
+            if names.contains(name) {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "duplicate parameter name" }
+            }
+            names.push(name.clone())
+            segments.push(Segment.Param { name: name.clone() })
+        } else if part.starts_with("*") {
+            if i != raw.len() - 1 {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "wildcard must be the last segment" }
+            }
+            let name = part[1..]
+            if !valid_name(name) {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "invalid wildcard name" }
+            }
+            if names.contains(name) {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "duplicate parameter name" }
+            }
+            names.push(name.clone())
+            segments.push(Segment.Wildcard { name: name.clone() })
+        } else {
+            if part.contains(":") || part.contains("*") {
+                fail redd.errors.RouterError.InvalidPattern { pattern: pattern.clone(), reason: "parameter marker must start a segment" }
+            }
+            segments.push(Segment.Static { value: part.clone() })
+        }
+    }
+    segments
+}
+
+fn same_shape(a: Vec<Segment>, b: Vec<Segment>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        match (a[i], b[i]) {
+            (Segment.Static { value: av }, Segment.Static { value: bv }) => {
+                if av != bv {
+                    return false
+                }
+            },
+            (Segment.Param { name: _ }, Segment.Param { name: _ }) => {},
+            (Segment.Wildcard { name: _ }, Segment.Wildcard { name: _ }) => {},
+            _ => return false,
+        }
+    }
+    true
+}

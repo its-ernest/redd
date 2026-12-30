@@ -1,0 +1,49 @@
+namespace redd.errors
+
+/// Request and response body framing, limits and codecs.
+@derive(Eq, Show)
+pub enum BodyError {
+    TooLarge { bytes: u64, limit: u64 },
+    UnexpectedEof { expected: u64, actual: u64 },
+    InvalidChunk { detail: str },
+    InvalidContentLength { value: str },
+    LengthMismatch { declared: u64, actual: u64 },
+    UnsupportedContentType { value: str },
+    UnsupportedEncoding { value: str },
+    DecodeFailed { detail: str },
+    EncodeFailed { detail: str },
+    TrailingData { bytes: u64 },
+    AlreadyConsumed,
+}
+
+pub fn BodyError.category(e: BodyError) -> Category {
+    match e {
+        BodyError.TooLarge { .. } => Category.Body,
+        BodyError.UnexpectedEof { .. } => Category.Body,
+        BodyError.InvalidChunk { .. } => Category.Body,
+        BodyError.InvalidContentLength { .. } => Category.Body,
+        BodyError.LengthMismatch { .. } => Category.Body,
+        BodyError.UnsupportedContentType { .. } => Category.Body,
+        BodyError.UnsupportedEncoding { .. } => Category.Body,
+        BodyError.DecodeFailed { .. } => Category.Body,
+        BodyError.EncodeFailed { .. } => Category.Body,
+        BodyError.TrailingData { .. } => Category.Body,
+        BodyError.AlreadyConsumed => Category.Body,
+    }
+}
+
+pub fn BodyError.status_code(e: BodyError) -> u16 {
+    match e {
+        BodyError.TooLarge { .. } => 413,
+        BodyError.UnexpectedEof { .. } => 400,
+        BodyError.InvalidChunk { .. } => 400,
+        BodyError.InvalidContentLength { .. } => 400,
+        BodyError.LengthMismatch { .. } => 400,
+        BodyError.UnsupportedContentType { .. } => 415,
+        BodyError.UnsupportedEncoding { .. } => 415,
+        BodyError.DecodeFailed { .. } => 400,
+        BodyError.EncodeFailed { .. } => 500,
+        BodyError.TrailingData { .. } => 400,
+        BodyError.AlreadyConsumed => 500,
+    }
+}

@@ -1,0 +1,40 @@
+namespace redd.errors
+
+/// Middleware registration and execution failures.
+@derive(Eq, Show)
+pub enum MiddlewareError {
+    Unknown { name: str },
+    Duplicate { name: str },
+    Cycle { detail: str },
+    MissingDependency { middleware: str, needs: str },
+    Aborted { reason: str },
+    Rejected { reason: str },
+    Timeout { name: str, after_ms: u64 },
+    Failed { name: str, detail: str },
+}
+
+pub fn MiddlewareError.category(e: MiddlewareError) -> Category {
+    match e {
+        MiddlewareError.Unknown { .. } => Category.Middleware,
+        MiddlewareError.Duplicate { .. } => Category.Middleware,
+        MiddlewareError.Cycle { .. } => Category.Middleware,
+        MiddlewareError.MissingDependency { .. } => Category.Middleware,
+        MiddlewareError.Aborted { .. } => Category.Middleware,
+        MiddlewareError.Rejected { .. } => Category.Middleware,
+        MiddlewareError.Timeout { .. } => Category.Middleware,
+        MiddlewareError.Failed { .. } => Category.Middleware,
+    }
+}
+
+pub fn MiddlewareError.status_code(e: MiddlewareError) -> u16 {
+    match e {
+        MiddlewareError.Unknown { .. } => 500,
+        MiddlewareError.Duplicate { .. } => 500,
+        MiddlewareError.Cycle { .. } => 500,
+        MiddlewareError.MissingDependency { .. } => 500,
+        MiddlewareError.Aborted { .. } => 503,
+        MiddlewareError.Rejected { .. } => 403,
+        MiddlewareError.Timeout { .. } => 504,
+        MiddlewareError.Failed { .. } => 500,
+    }
+}

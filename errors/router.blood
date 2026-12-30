@@ -1,0 +1,43 @@
+namespace redd.errors
+
+/// Routing table construction and lookup failures.
+@derive(Eq, Show)
+pub enum RouterError {
+    EmptyPattern,
+    InvalidPattern { pattern: str, reason: str },
+    DuplicateRoute { method: str, path: str },
+    ConflictingRoute { method: str, path: str, existing: str },
+    RouteNotFound { method: str, path: str },
+    MethodNotAllowed { method: str, path: str, allowed: str },
+    InvalidParam { name: str, value: str },
+    MissingParam { name: str },
+    TooManyRoutes { limit: u64 },
+}
+
+pub fn RouterError.category(e: RouterError) -> Category {
+    match e {
+        RouterError.EmptyPattern => Category.Router,
+        RouterError.InvalidPattern { .. } => Category.Router,
+        RouterError.DuplicateRoute { .. } => Category.Router,
+        RouterError.ConflictingRoute { .. } => Category.Router,
+        RouterError.RouteNotFound { .. } => Category.Router,
+        RouterError.MethodNotAllowed { .. } => Category.Router,
+        RouterError.InvalidParam { .. } => Category.Router,
+        RouterError.MissingParam { .. } => Category.Router,
+        RouterError.TooManyRoutes { .. } => Category.Router,
+    }
+}
+
+pub fn RouterError.status_code(e: RouterError) -> u16 {
+    match e {
+        RouterError.EmptyPattern => 500,
+        RouterError.InvalidPattern { .. } => 500,
+        RouterError.DuplicateRoute { .. } => 500,
+        RouterError.ConflictingRoute { .. } => 500,
+        RouterError.RouteNotFound { .. } => 404,
+        RouterError.MethodNotAllowed { .. } => 405,
+        RouterError.InvalidParam { .. } => 400,
+        RouterError.MissingParam { .. } => 400,
+        RouterError.TooManyRoutes { .. } => 500,
+    }
+}

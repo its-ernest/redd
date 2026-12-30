@@ -1,0 +1,68 @@
+namespace redd.router
+
+fn segment_rank(segment: Segment) -> u8 {
+    match segment {
+        Segment.Static { .. } => 3,
+        Segment.Param { .. } => 2,
+        Segment.Wildcard { .. } => 1,
+    }
+}
+
+fn more_specific(candidate: Route, current: Route) -> bool {
+    let n = std.num.min(candidate.segments.len(), current.segments.len())
+    for i in 0..n {
+        let a = segment_rank(candidate.segments[i])
+        let b = segment_rank(current.segments[i])
+        if a != b {
+            return a > b
+        }
+    }
+    false
+}
+
+fn match_route(route: Route, path: str, parts: Vec<str>) -> Option<Vec<redd.http.Param>> {
+    if path.is_empty() || !path.starts_with("/") {
+        return .None
+    }
+    let seg_count = if path == "/" { 0 } else { parts.len() - 1 }
+    let route_len = route.segments.len()
+    let has_wild = route_len > 0 && route.segments[route_len - 1] is Segment.Wildcard { .. }
+    let fixed = if has_wild { route_len - 1 } else { route_len }
+    if seg_count < fixed {
+        return .None
+    }
+    if !has_wild && seg_count != route_len {
+        return .None
+    }
+    let params: Vec<redd.http.Param> = []
+    for i in 0..fixed {
+        let part = parts[i + 1]
+        match route.segments[i] {
+            Segment.Static { value } => {
+                if part != value {
+                    return .None
+                }
+            },
+            Segment.Param { name } => {
+                if part.is_empty() {
+                    return .None
+                }
+                params.push(redd.http.Param { name: name.clone(), value: part.clone() })
+            },
+            Segment.Wildcard { .. } => return .None,
+        }
+    }
+    if has_wild {
+        match route.segments[route_len - 1] {
+            Segment.Wildcard { name } => {
+                let rest: Vec<str> = []
+                for j in fixed..seg_count {
+                    rest.push(parts[j + 1].clone())
+                }
+                params.push(redd.http.Param { name: name.clone(), value: std.text.join(rest, "/") })
+            },
+            _ => {},
+        }
+    }
+    .Some(params)
+}

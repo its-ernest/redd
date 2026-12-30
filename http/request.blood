@@ -1,0 +1,80 @@
+namespace redd.http
+
+/// One captured path parameter.
+@derive(Eq, Show)
+pub struct Param {
+    pub name: str,
+    pub value: str,
+}
+
+/// An incoming request, or a request constructed for dispatch in tests.
+@derive(Eq, Show)
+pub struct Request {
+    pub method: Method,
+    pub path: str,
+    pub query: str,
+    pub headers: Vec<Header>,
+    pub params: Vec<Param>,
+}
+
+/// Builds a request from a method and target like `/users/7?tab=posts`.
+pub fn Request.new(method: Method, target: str) -> Request {
+    let q = std.bytes.find_byte(target, 0, target.len(), '?')
+    let path = if q == target.len() { target.clone() } else { target[0..q].clone() }
+    let query = if q == target.len() { "" } else { target[q + 1..].clone() }
+    Request { method: method, path: path, query: query, headers: [], params: [] }
+}
+
+pub fn Request.get(target: str) -> Request {
+    Request.new(Method.Get, target)
+}
+
+pub fn Request.post(target: str) -> Request {
+    Request.new(Method.Post, target)
+}
+
+pub fn Request.put(target: str) -> Request {
+    Request.new(Method.Put, target)
+}
+
+pub fn Request.patch(target: str) -> Request {
+    Request.new(Method.Patch, target)
+}
+
+pub fn Request.delete(target: str) -> Request {
+    Request.new(Method.Delete, target)
+}
+
+/// Captured path parameter by name, or `None`.
+pub fn Request.param(request: Request, name: str) -> Option<str> {
+    for param in request.params {
+        if param.name == name {
+            return .Some(param.value.clone())
+        }
+    }
+    .None
+}
+
+pub fn Request.param_or(request: Request, name: str, fallback: str) -> str {
+    request.param(name) ?? fallback.clone()
+}
+
+pub fn Request.header(request: Request, name: str) -> Option<str> {
+    for header in request.headers {
+        if std.bytes.eq_ignore_ascii_case(header.name, 0, header.name.len(), name) {
+            return .Some(header.value.clone())
+        }
+    }
+    .None
+}
+
+/// Sets or replaces a request header.
+pub fn Request.set_header(mut request: Request, name: str, value: str) {
+    for i in 0..request.headers.len() {
+        if std.bytes.eq_ignore_ascii_case(request.headers[i].name, 0, request.headers[i].name.len(), name) {
+            request.headers[i].value = value.clone()
+            return
+        }
+    }
+    request.headers.push(Header { name: name.clone(), value: value.clone() })
+}

@@ -1,0 +1,65 @@
+namespace redd.errors
+
+/// Wire-level or semantic HTTP violations.
+@derive(Eq, Show)
+pub enum HttpError {
+    InvalidMethod { value: str },
+    InvalidVersion { value: str },
+    UnsupportedVersion { version: str },
+    InvalidStatus { code: u16 },
+    InvalidTarget { value: str },
+    InvalidHeaderName { name: str },
+    InvalidHeaderValue { name: str },
+    MissingHeader { name: str },
+    DuplicateHeader { name: str },
+    ConflictingFraming { detail: str },
+    UnsupportedTransferEncoding { coding: str },
+    UnsupportedContentEncoding { coding: str },
+    HeaderTooLarge { bytes: u64, limit: u64 },
+    TooManyHeaders { count: u64, limit: u64 },
+    InvalidUpgrade { detail: str },
+    ExpectationFailed { value: str },
+}
+
+pub fn HttpError.category(e: HttpError) -> Category {
+    match e {
+        HttpError.InvalidMethod { .. } => Category.Http,
+        HttpError.InvalidVersion { .. } => Category.Http,
+        HttpError.UnsupportedVersion { .. } => Category.Http,
+        HttpError.InvalidStatus { .. } => Category.Http,
+        HttpError.InvalidTarget { .. } => Category.Http,
+        HttpError.InvalidHeaderName { .. } => Category.Http,
+        HttpError.InvalidHeaderValue { .. } => Category.Http,
+        HttpError.MissingHeader { .. } => Category.Http,
+        HttpError.DuplicateHeader { .. } => Category.Http,
+        HttpError.ConflictingFraming { .. } => Category.Http,
+        HttpError.UnsupportedTransferEncoding { .. } => Category.Http,
+        HttpError.UnsupportedContentEncoding { .. } => Category.Http,
+        HttpError.HeaderTooLarge { .. } => Category.Http,
+        HttpError.TooManyHeaders { .. } => Category.Http,
+        HttpError.InvalidUpgrade { .. } => Category.Http,
+        HttpError.ExpectationFailed { .. } => Category.Http,
+    }
+}
+
+/// Suggested HTTP status code when surfacing this error to a client.
+pub fn HttpError.status_code(e: HttpError) -> u16 {
+    match e {
+        HttpError.InvalidMethod { .. } => 400,
+        HttpError.InvalidVersion { .. } => 400,
+        HttpError.UnsupportedVersion { .. } => 505,
+        HttpError.InvalidStatus { .. } => 500,
+        HttpError.InvalidTarget { .. } => 400,
+        HttpError.InvalidHeaderName { .. } => 400,
+        HttpError.InvalidHeaderValue { .. } => 400,
+        HttpError.MissingHeader { .. } => 400,
+        HttpError.DuplicateHeader { .. } => 400,
+        HttpError.ConflictingFraming { .. } => 400,
+        HttpError.UnsupportedTransferEncoding { .. } => 501,
+        HttpError.UnsupportedContentEncoding { .. } => 415,
+        HttpError.HeaderTooLarge { .. } => 431,
+        HttpError.TooManyHeaders { .. } => 431,
+        HttpError.InvalidUpgrade { .. } => 400,
+        HttpError.ExpectationFailed { .. } => 417,
+    }
+}

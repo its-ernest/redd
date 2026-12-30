@@ -1,0 +1,72 @@
+namespace redd.router
+
+/// The routing table. Routes are matched by path specificity, then insertion order.
+pub struct Router {
+    priv routes: Vec<Route>,
+}
+
+pub fn Router.new() -> Router {
+    Router { routes: [] }
+}
+
+pub fn Router.len(router: Router) -> u64 {
+    router.routes.len()
+}
+
+/// Adds a route, rejecting duplicate or structurally conflicting patterns.
+pub fn Router.add(
+    mut router: Router,
+    method: redd.http.Method,
+    pattern: str,
+    handler: fn(redd.http.Request, mut redd.http.Response),
+) fails { redd.errors.RouterError } {
+    let segments = parse_pattern(pattern)?
+    for route in router.routes {
+        if route.method == method {
+            if route.pattern == pattern {
+                fail redd.errors.RouterError.DuplicateRoute { method: method.text(), path: pattern.clone() }
+            }
+            if same_shape(route.segments, segments) {
+                fail redd.errors.RouterError.ConflictingRoute {
+                    method: method.text(),
+                    path: pattern.clone(),
+                    existing: route.pattern.clone(),
+                }
+            }
+        }
+    }
+    router.routes.push(Route {
+        method: method,
+        pattern: pattern.clone(),
+        segments: segments,
+        handler: handler,
+    })
+}
+
+pub fn Router.get(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Get, pattern, handler)?
+}
+
+pub fn Router.post(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Post, pattern, handler)?
+}
+
+pub fn Router.put(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Put, pattern, handler)?
+}
+
+pub fn Router.patch(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Patch, pattern, handler)?
+}
+
+pub fn Router.delete(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Delete, pattern, handler)?
+}
+
+pub fn Router.head(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Head, pattern, handler)?
+}
+
+pub fn Router.options(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+    router.add(redd.http.Method.Options, pattern, handler)?
+}

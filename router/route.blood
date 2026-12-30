@@ -1,0 +1,16 @@
+namespace redd.router
+
+/// A route in the routing table.
+pub struct Route {
+    pub method: redd.http.Method,
+    pub pattern: str,
+    pub segments: Vec<Segment>,
+    pub handler: fn(redd.http.Request, mut redd.http.Response),
+}
+
+/// The result of resolving a method and path against the routing table.
+pub enum Resolved {
+    Found { handler: fn(redd.http.Request, mut redd.http.Response), params: Vec<redd.http.Param> },
+    NotFound,
+    MethodNotAllowed { allowed: str },
+}

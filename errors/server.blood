@@ -1,0 +1,60 @@
+namespace redd.errors
+
+/// Failures while running or shutting down a server.
+@derive(Eq, Show)
+pub enum ServerError {
+    InvalidAddress { address: str },
+    BindFailed { address: str },
+    AcceptFailed { detail: str },
+    ConnectionFailed { detail: str },
+    ConnectionClosed,
+    ConnectionTimeout { after_ms: u64 },
+    Overloaded { active: u64, limit: u64 },
+    GracefulShutdown,
+    WorkerFailed { detail: str },
+    TlsFailed { detail: str },
+    UnsupportedFeature { feature: str },
+}
+
+pub fn ServerError.category(e: ServerError) -> Category {
+    match e {
+        ServerError.InvalidAddress { .. } => Category.Server,
+        ServerError.BindFailed { .. } => Category.Server,
+        ServerError.AcceptFailed { .. } => Category.Server,
+        ServerError.ConnectionFailed { .. } => Category.Server,
+        ServerError.ConnectionClosed => Category.Server,
+        ServerError.ConnectionTimeout { .. } => Category.Server,
+        ServerError.Overloaded { .. } => Category.Server,
+        ServerError.GracefulShutdown => Category.Server,
+        ServerError.WorkerFailed { .. } => Category.Server,
+        ServerError.TlsFailed { .. } => Category.Server,
+        ServerError.UnsupportedFeature { .. } => Category.Server,
+    }
+}
+
+pub fn ServerError.status_code(e: ServerError) -> u16 {
+    match e {
+        ServerError.InvalidAddress { .. } => 500,
+        ServerError.BindFailed { .. } => 500,
+        ServerError.AcceptFailed { .. } => 503,
+        ServerError.ConnectionFailed { .. } => 503,
+        ServerError.ConnectionClosed => 503,
+        ServerError.ConnectionTimeout { .. } => 504,
+        ServerError.Overloaded { .. } => 503,
+        ServerError.GracefulShutdown => 503,
+        ServerError.WorkerFailed { .. } => 500,
+        ServerError.TlsFailed { .. } => 500,
+        ServerError.UnsupportedFeature { .. } => 501,
+    }
+}
+
+/// Whether retrying the operation could reasonably succeed.
+pub fn ServerError.is_retryable(e: ServerError) -> bool {
+    match e {
+        ServerError.AcceptFailed { .. } => true,
+        ServerError.ConnectionFailed { .. } => true,
+        ServerError.ConnectionTimeout { .. } => true,
+        ServerError.Overloaded { .. } => true,
+        _ => false,
+    }
+}

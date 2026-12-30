@@ -1,0 +1,53 @@
+namespace redd.http
+
+/// HTTP request methods understood by the router.
+@derive(Copy, Eq, Show)
+pub enum Method {
+    Get,
+    Head,
+    Post,
+    Put,
+    Delete,
+    Connect,
+    Options,
+    Trace,
+    Patch,
+}
+
+pub fn Method.text(method: Method) -> str {
+    match method {
+        Method.Get => "GET",
+        Method.Head => "HEAD",
+        Method.Post => "POST",
+        Method.Put => "PUT",
+        Method.Delete => "DELETE",
+        Method.Connect => "CONNECT",
+        Method.Options => "OPTIONS",
+        Method.Trace => "TRACE",
+        Method.Patch => "PATCH",
+    }
+}
+
+pub fn Method.parse(text: str) -> Method fails { redd.errors.HttpError } {
+    if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "GET") {
+        Method.Get
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "HEAD") {
+        Method.Head
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "POST") {
+        Method.Post
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "PUT") {
+        Method.Put
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "DELETE") {
+        Method.Delete
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "CONNECT") {
+        Method.Connect
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "OPTIONS") {
+        Method.Options
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "TRACE") {
+        Method.Trace
+    } else if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "PATCH") {
+        Method.Patch
+    } else {
+        fail redd.errors.HttpError.InvalidMethod { value: text.clone() }
+    }
+}

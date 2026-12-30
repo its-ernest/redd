@@ -1,0 +1,60 @@
+namespace redd.errors
+
+/// Top-level buckets an error belongs to.
+@derive(Copy, Eq, Show)
+pub enum Category {
+    Http,
+    Server,
+    Client,
+    Router,
+    Middleware,
+    Body,
+    Config,
+}
+
+/// Anything that can go wrong while handling HTTP traffic.
+///
+/// Each category is its own failure type so functions can name exactly what
+/// they fail with. `Error` is available when a boundary needs one common type.
+@derive(Show)
+pub enum Error {
+    Http(HttpError),
+    Server(ServerError),
+    Client(ClientError),
+    Router(RouterError),
+    Middleware(MiddlewareError),
+    Body(BodyError),
+    Config(ConfigError),
+}
+
+pub fn Error.category(e: Error) -> Category {
+    match e {
+        Error.Http(inner) => inner.category(),
+        Error.Server(inner) => inner.category(),
+        Error.Client(inner) => inner.category(),
+        Error.Router(inner) => inner.category(),
+        Error.Middleware(inner) => inner.category(),
+        Error.Body(inner) => inner.category(),
+        Error.Config(inner) => inner.category(),
+    }
+}
+
+pub fn Error.status_code(e: Error) -> u16 {
+    match e {
+        Error.Http(inner) => inner.status_code(),
+        Error.Server(inner) => inner.status_code(),
+        Error.Client(inner) => inner.status_code(),
+        Error.Router(inner) => inner.status_code(),
+        Error.Middleware(inner) => inner.status_code(),
+        Error.Body(inner) => inner.status_code(),
+        Error.Config(inner) => inner.status_code(),
+    }
+}
+
+pub fn Error.is_retryable(e: Error) -> bool {
+    match e {
+        Error.Server(inner) => inner.is_retryable(),
+        Error.Client(inner) => inner.is_retryable(),
+        _ => false,
+    }
+}

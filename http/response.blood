@@ -1,0 +1,69 @@
+namespace redd.http
+
+/// A response built by a handler and returned by the router.
+@derive(Eq, Show)
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<Header>,
+    pub body: str,
+}
+
+pub fn Response.new() -> Response {
+    Response { status: 200, headers: [], body: "" }
+}
+
+pub fn Response.status(mut response: Response, code: u16) {
+    response.status = code
+}
+
+/// Sets the body as plain text and defaults Content-Type if not already set.
+pub fn Response.text(mut response: Response, body: str) {
+    response.body = body.clone()
+    if response.header("Content-Type") is .None {
+        response.set_header("Content-Type", "text/plain; charset=utf-8")
+    }
+}
+
+pub fn Response.html(mut response: Response, body: str) {
+    response.body = body.clone()
+    response.set_header("Content-Type", "text/html; charset=utf-8")
+}
+
+/// Sets a raw JSON body and Content-Type.
+pub fn Response.json(mut response: Response, body: str) {
+    response.body = body.clone()
+    response.set_header("Content-Type", "application/json")
+}
+
+/// Sets an empty body and the given status.
+pub fn Response.empty(mut response: Response, code: u16) {
+    response.status = code
+    response.body = ""
+}
+
+/// Sets a redirect status and Location header.
+pub fn Response.redirect(mut response: Response, location: str, code: u16) {
+    response.status = code
+    response.set_header("Location", location)
+    response.body = ""
+}
+
+pub fn Response.header(response: Response, name: str) -> Option<str> {
+    for header in response.headers {
+        if std.bytes.eq_ignore_ascii_case(header.name, 0, header.name.len(), name) {
+            return .Some(header.value.clone())
+        }
+    }
+    .None
+}
+
+/// Sets or replaces a response header.
+pub fn Response.set_header(mut response: Response, name: str, value: str) {
+    for i in 0..response.headers.len() {
+        if std.bytes.eq_ignore_ascii_case(response.headers[i].name, 0, response.headers[i].name.len(), name) {
+            response.headers[i].value = value.clone()
+            return
+        }
+    }
+    response.headers.push(Header { name: name.clone(), value: value.clone() })
+}

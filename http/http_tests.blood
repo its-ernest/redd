@@ -1,0 +1,66 @@
+namespace redd.http
+
+test "request target splits path and query" {
+    let req = Request.get("/users/7?tab=posts")
+    assert req.method == Method.Get
+    assert req.path == "/users/7"
+    assert req.query == "tab=posts"
+
+    let plain = Request.post("/submit")
+    assert plain.method == Method.Post
+    assert plain.path == "/submit"
+    assert plain.query == ""
+}
+
+test "methods parse case-insensitively and reject unknown verbs" {
+    assert Method.parse("get")? == Method.Get
+    assert Method.parse("PATCH")? == Method.Patch
+    assert Method.parse("Delete")? == Method.Delete
+    let bad = try {
+        let _ = Method.parse("BREW")?
+        ""
+    } catch {
+        redd.errors.HttpError.InvalidMethod { value } => value
+        _ => ?,
+    }
+    assert bad == "BREW"
+    assert Method.Delete.text() == "DELETE"
+}
+
+test "request params and headers" {
+    let req = Request.get("/users/7")
+    req.params.push(Param { name: "id", value: "7" })
+    assert req.param("id") == .Some("7")
+    assert req.param("missing") == .None
+    assert req.param_or("missing", "none") == "none"
+
+    req.set_header("X-Trace", "abc")
+    assert req.header("x-trace") == .Some("abc")
+    req.set_header("x-trace", "def")
+    assert req.header("X-TRACE") == .Some("def")
+    assert req.headers.len() == 1
+}
+
+test "response builders set status, body and headers" {
+    let res = Response.new()
+    res.text("hello")
+    assert res.status == 200
+    assert res.body == "hello"
+    assert res.header("content-type") == .Some("text/plain; charset=utf-8")
+
+    res.html("<h1>hi</h1>")
+    assert res.body == "<h1>hi</h1>"
+    assert res.header("Content-Type") == .Some("text/html; charset=utf-8")
+
+    res.json("{\"ok\":true}")
+    assert res.header("Content-Type") == .Some("application/json")
+
+    res.redirect("/login", 302)
+    assert res.status == 302
+    assert res.body == ""
+    assert res.header("location") == .Some("/login")
+
+    res.empty(204)
+    assert res.status == 204
+    assert res.body == ""
+}

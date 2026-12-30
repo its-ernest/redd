@@ -1,0 +1,37 @@
+namespace redd.errors
+
+/// Invalid server, router, client or middleware configuration.
+@derive(Eq, Show)
+pub enum ConfigError {
+    Missing { name: str },
+    InvalidValue { name: str, value: str },
+    InvalidAddress { value: str },
+    InvalidLimit { name: str, value: u64 },
+    UnknownOption { name: str },
+    Conflicting { a: str, b: str },
+    InvalidTls { detail: str },
+}
+
+pub fn ConfigError.category(e: ConfigError) -> Category {
+    match e {
+        ConfigError.Missing { .. } => Category.Config,
+        ConfigError.InvalidValue { .. } => Category.Config,
+        ConfigError.InvalidAddress { .. } => Category.Config,
+        ConfigError.InvalidLimit { .. } => Category.Config,
+        ConfigError.UnknownOption { .. } => Category.Config,
+        ConfigError.Conflicting { .. } => Category.Config,
+        ConfigError.InvalidTls { .. } => Category.Config,
+    }
+}
+
+pub fn ConfigError.status_code(e: ConfigError) -> u16 {
+    match e {
+        ConfigError.Missing { .. } => 500,
+        ConfigError.InvalidValue { .. } => 500,
+        ConfigError.InvalidAddress { .. } => 500,
+        ConfigError.InvalidLimit { .. } => 500,
+        ConfigError.UnknownOption { .. } => 500,
+        ConfigError.Conflicting { .. } => 500,
+        ConfigError.InvalidTls { .. } => 500,
+    }
+}

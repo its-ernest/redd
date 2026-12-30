@@ -1,0 +1,8 @@
+namespace redd.http
+
+/// One header pair. Names are compared case-insensitively by lookup helpers.
+@derive(Eq, Show)
+pub struct Header {
+    pub name: str,
+    pub value: str,
+}

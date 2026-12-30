@@ -2,7 +2,7 @@
 
 A fast, safe, and effortless HTTP framework for Blood.
 
-> Status: **Experimental**
+> Status: **Experimental**. Public APIs and architecture is being still shaped
 
 ## Showcase
 
@@ -16,24 +16,35 @@ blood add github.com/its-ernest/redd
 
 ## Quickstart
 
-```blood
+<!--MD Viewers not familiar with blood yet-->
+
+```rust
 namespace app
 
-use redd
+fn hello(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("Hello, World!")
+}
 
-pub fn main()
-    needs { std.sys.Stdio, std.net.Tcp }
-    fails { redd.Error }
-{
+fn user(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("user ${req.param("id") ?? "?"}")
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, redd.errors.RouterError } {
     let app = redd.App.new()
 
-    app.get("/", fn(req, res) fails {redd.Error} {
-        res.text("Hello, World!")
-    })
+    app.get("/", hello)?
+    app.get("/users/:id", user)?
 
-    app.listen("0.0.0.0:8080")?
+    let res = app.dispatch(redd.http.Method.Get, "/users/7")
+    std.sys.Stdio.write_out("${res.status} ${res.body}\n")?
 }
 ```
+
+Routes support static paths, `:param` captures, and a trailing `*wildcard`.
+Handlers use `fn(req: redd.http.Request, mut res: redd.http.Response)` and
+fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empty`.
+The router answers unmatched paths with `404` and wrong methods with `405` plus
+an `Allow` header. A live `listen` transport is not wired yet.
 
 ## Docs
 
