@@ -1,0 +1,61 @@
+namespace redd.errors
+
+test "categories and status codes" {
+    let http = HttpError.HeaderTooLarge { bytes: 9000, limit: 8192 }
+    assert http.category() == Category.Http
+    assert http.status_code() == 431
+
+    let server = ServerError.Overloaded { active: 100, limit: 100 }
+    assert server.category() == Category.Server
+    assert server.status_code() == 503
+    assert server.is_retryable()
+
+    let client = ClientError.InvalidUrl { url: "://bad" }
+    assert client.category() == Category.Client
+    assert client.status_code() == 400
+    assert !client.is_retryable()
+
+    let router = RouterError.MethodNotAllowed { method: "POST", path: "/x", allowed: "GET" }
+    assert router.category() == Category.Router
+    assert router.status_code() == 405
+
+    let middleware = MiddlewareError.Timeout { name: "auth", after_ms: 50 }
+    assert middleware.category() == Category.Middleware
+    assert middleware.status_code() == 504
+
+    let body = BodyError.TooLarge { bytes: 2048, limit: 1024 }
+    assert body.category() == Category.Body
+    assert body.status_code() == 413
+
+    let config = ConfigError.InvalidAddress { value: "nope" }
+    assert config.category() == Category.Config
+    assert config.status_code() == 500
+}
+
+test "umbrella error delegates" {
+    let e = Error.Router(RouterError.RouteNotFound { method: "GET", path: "/missing" })
+    assert e.category() == Category.Router
+    assert e.status_code() == 404
+    assert !e.is_retryable()
+
+    let retryable = Error.Client(ClientError.Timeout { after_ms: 100 })
+    assert retryable.is_retryable()
+}
+
+fn check_status(code: u16) -> u16 fails { HttpError } {
+    if code < 100 || code > 599 {
+        fail HttpError.InvalidStatus { code }
+    }
+    code
+}
+
+test "category types work as failures" {
+    assert check_status(200)? == 200
+    let fallback = try { check_status(99)? } catch {
+        HttpError.InvalidStatus { code } => code
+        _ => ?
+    }
+    assert fallback == 99
+    let direct = check_status(700) ?? 0
+    assert direct == 0
+}

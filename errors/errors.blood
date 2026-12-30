@@ -1,0 +1,406 @@
+namespace redd.errors
+
+/// Top-level buckets an error belongs to.
+@derive(Copy, Eq, Show)
+pub enum Category {
+    Http,
+    Server,
+    Client,
+    Router,
+    Middleware,
+    Body,
+    Config,
+}
+
+/// Anything that can go wrong while handling HTTP traffic.
+///
+/// Each category is its own failure type so functions can name exactly what
+/// they fail with. `Error` is available when a boundary needs one common type.
+@derive(Show)
+pub enum Error {
+    Http(HttpError),
+    Server(ServerError),
+    Client(ClientError),
+    Router(RouterError),
+    Middleware(MiddlewareError),
+    Body(BodyError),
+    Config(ConfigError),
+}
+
+/// Wire-level or semantic HTTP violations.
+@derive(Eq, Show)
+pub enum HttpError {
+    InvalidMethod { value: str },
+    InvalidVersion { value: str },
+    UnsupportedVersion { version: str },
+    InvalidStatus { code: u16 },
+    InvalidTarget { value: str },
+    InvalidHeaderName { name: str },
+    InvalidHeaderValue { name: str },
+    MissingHeader { name: str },
+    DuplicateHeader { name: str },
+    ConflictingFraming { detail: str },
+    UnsupportedTransferEncoding { coding: str },
+    UnsupportedContentEncoding { coding: str },
+    HeaderTooLarge { bytes: u64, limit: u64 },
+    TooManyHeaders { count: u64, limit: u64 },
+    InvalidUpgrade { detail: str },
+    ExpectationFailed { value: str },
+}
+
+/// Failures while running or shutting down a server.
+@derive(Eq, Show)
+pub enum ServerError {
+    InvalidAddress { address: str },
+    BindFailed { address: str },
+    AcceptFailed { detail: str },
+    ConnectionFailed { detail: str },
+    ConnectionClosed,
+    ConnectionTimeout { after_ms: u64 },
+    Overloaded { active: u64, limit: u64 },
+    GracefulShutdown,
+    WorkerFailed { detail: str },
+    TlsFailed { detail: str },
+    UnsupportedFeature { feature: str },
+}
+
+/// Failures while building a request or talking to an upstream server.
+@derive(Eq, Show)
+pub enum ClientError {
+    UnsupportedScheme { scheme: str },
+    InvalidUrl { url: str },
+    ConnectFailed { detail: str },
+    ConnectionClosed,
+    Timeout { after_ms: u64 },
+    TlsFailed { detail: str },
+    TooManyRedirects { limit: u64 },
+    RedirectLoop { url: str },
+    ProtocolError { detail: str },
+    PoolExhausted { limit: u64 },
+    Cancelled,
+}
+
+/// Routing table construction and lookup failures.
+@derive(Eq, Show)
+pub enum RouterError {
+    EmptyPattern,
+    InvalidPattern { pattern: str, reason: str },
+    DuplicateRoute { method: str, path: str },
+    ConflictingRoute { method: str, path: str, existing: str },
+    RouteNotFound { method: str, path: str },
+    MethodNotAllowed { method: str, path: str, allowed: str },
+    InvalidParam { name: str, value: str },
+    MissingParam { name: str },
+    TooManyRoutes { limit: u64 },
+}
+
+/// Middleware registration and execution failures.
+@derive(Eq, Show)
+pub enum MiddlewareError {
+    Unknown { name: str },
+    Duplicate { name: str },
+    Cycle { detail: str },
+    MissingDependency { middleware: str, needs: str },
+    Aborted { reason: str },
+    Rejected { reason: str },
+    Timeout { name: str, after_ms: u64 },
+    Failed { name: str, detail: str },
+}
+
+/// Request and response body framing, limits and codecs.
+@derive(Eq, Show)
+pub enum BodyError {
+    TooLarge { bytes: u64, limit: u64 },
+    UnexpectedEof { expected: u64, actual: u64 },
+    InvalidChunk { detail: str },
+    InvalidContentLength { value: str },
+    LengthMismatch { declared: u64, actual: u64 },
+    UnsupportedContentType { value: str },
+    UnsupportedEncoding { value: str },
+    DecodeFailed { detail: str },
+    EncodeFailed { detail: str },
+    TrailingData { bytes: u64 },
+    AlreadyConsumed,
+}
+
+/// Invalid server, router, client or middleware configuration.
+@derive(Eq, Show)
+pub enum ConfigError {
+    Missing { name: str },
+    InvalidValue { name: str, value: str },
+    InvalidAddress { value: str },
+    InvalidLimit { name: str, value: u64 },
+    UnknownOption { name: str },
+    Conflicting { a: str, b: str },
+    InvalidTls { detail: str },
+}
+
+pub fn HttpError.category(e: HttpError) -> Category {
+    match e {
+        HttpError.InvalidMethod { .. } => Category.Http,
+        HttpError.InvalidVersion { .. } => Category.Http,
+        HttpError.UnsupportedVersion { .. } => Category.Http,
+        HttpError.InvalidStatus { .. } => Category.Http,
+        HttpError.InvalidTarget { .. } => Category.Http,
+        HttpError.InvalidHeaderName { .. } => Category.Http,
+        HttpError.InvalidHeaderValue { .. } => Category.Http,
+        HttpError.MissingHeader { .. } => Category.Http,
+        HttpError.DuplicateHeader { .. } => Category.Http,
+        HttpError.ConflictingFraming { .. } => Category.Http,
+        HttpError.UnsupportedTransferEncoding { .. } => Category.Http,
+        HttpError.UnsupportedContentEncoding { .. } => Category.Http,
+        HttpError.HeaderTooLarge { .. } => Category.Http,
+        HttpError.TooManyHeaders { .. } => Category.Http,
+        HttpError.InvalidUpgrade { .. } => Category.Http,
+        HttpError.ExpectationFailed { .. } => Category.Http,
+    }
+}
+
+pub fn ServerError.category(e: ServerError) -> Category {
+    match e {
+        ServerError.InvalidAddress { .. } => Category.Server,
+        ServerError.BindFailed { .. } => Category.Server,
+        ServerError.AcceptFailed { .. } => Category.Server,
+        ServerError.ConnectionFailed { .. } => Category.Server,
+        ServerError.ConnectionClosed => Category.Server,
+        ServerError.ConnectionTimeout { .. } => Category.Server,
+        ServerError.Overloaded { .. } => Category.Server,
+        ServerError.GracefulShutdown => Category.Server,
+        ServerError.WorkerFailed { .. } => Category.Server,
+        ServerError.TlsFailed { .. } => Category.Server,
+        ServerError.UnsupportedFeature { .. } => Category.Server,
+    }
+}
+
+pub fn ClientError.category(e: ClientError) -> Category {
+    match e {
+        ClientError.UnsupportedScheme { .. } => Category.Client,
+        ClientError.InvalidUrl { .. } => Category.Client,
+        ClientError.ConnectFailed { .. } => Category.Client,
+        ClientError.ConnectionClosed => Category.Client,
+        ClientError.Timeout { .. } => Category.Client,
+        ClientError.TlsFailed { .. } => Category.Client,
+        ClientError.TooManyRedirects { .. } => Category.Client,
+        ClientError.RedirectLoop { .. } => Category.Client,
+        ClientError.ProtocolError { .. } => Category.Client,
+        ClientError.PoolExhausted { .. } => Category.Client,
+        ClientError.Cancelled => Category.Client,
+    }
+}
+
+pub fn RouterError.category(e: RouterError) -> Category {
+    match e {
+        RouterError.EmptyPattern => Category.Router,
+        RouterError.InvalidPattern { .. } => Category.Router,
+        RouterError.DuplicateRoute { .. } => Category.Router,
+        RouterError.ConflictingRoute { .. } => Category.Router,
+        RouterError.RouteNotFound { .. } => Category.Router,
+        RouterError.MethodNotAllowed { .. } => Category.Router,
+        RouterError.InvalidParam { .. } => Category.Router,
+        RouterError.MissingParam { .. } => Category.Router,
+        RouterError.TooManyRoutes { .. } => Category.Router,
+    }
+}
+
+pub fn MiddlewareError.category(e: MiddlewareError) -> Category {
+    match e {
+        MiddlewareError.Unknown { .. } => Category.Middleware,
+        MiddlewareError.Duplicate { .. } => Category.Middleware,
+        MiddlewareError.Cycle { .. } => Category.Middleware,
+        MiddlewareError.MissingDependency { .. } => Category.Middleware,
+        MiddlewareError.Aborted { .. } => Category.Middleware,
+        MiddlewareError.Rejected { .. } => Category.Middleware,
+        MiddlewareError.Timeout { .. } => Category.Middleware,
+        MiddlewareError.Failed { .. } => Category.Middleware,
+    }
+}
+
+pub fn BodyError.category(e: BodyError) -> Category {
+    match e {
+        BodyError.TooLarge { .. } => Category.Body,
+        BodyError.UnexpectedEof { .. } => Category.Body,
+        BodyError.InvalidChunk { .. } => Category.Body,
+        BodyError.InvalidContentLength { .. } => Category.Body,
+        BodyError.LengthMismatch { .. } => Category.Body,
+        BodyError.UnsupportedContentType { .. } => Category.Body,
+        BodyError.UnsupportedEncoding { .. } => Category.Body,
+        BodyError.DecodeFailed { .. } => Category.Body,
+        BodyError.EncodeFailed { .. } => Category.Body,
+        BodyError.TrailingData { .. } => Category.Body,
+        BodyError.AlreadyConsumed => Category.Body,
+    }
+}
+
+pub fn ConfigError.category(e: ConfigError) -> Category {
+    match e {
+        ConfigError.Missing { .. } => Category.Config,
+        ConfigError.InvalidValue { .. } => Category.Config,
+        ConfigError.InvalidAddress { .. } => Category.Config,
+        ConfigError.InvalidLimit { .. } => Category.Config,
+        ConfigError.UnknownOption { .. } => Category.Config,
+        ConfigError.Conflicting { .. } => Category.Config,
+        ConfigError.InvalidTls { .. } => Category.Config,
+    }
+}
+
+/// Suggested HTTP status code when surfacing this error to a client.
+pub fn HttpError.status_code(e: HttpError) -> u16 {
+    match e {
+        HttpError.InvalidMethod { .. } => 400,
+        HttpError.InvalidVersion { .. } => 400,
+        HttpError.UnsupportedVersion { .. } => 505,
+        HttpError.InvalidStatus { .. } => 500,
+        HttpError.InvalidTarget { .. } => 400,
+        HttpError.InvalidHeaderName { .. } => 400,
+        HttpError.InvalidHeaderValue { .. } => 400,
+        HttpError.MissingHeader { .. } => 400,
+        HttpError.DuplicateHeader { .. } => 400,
+        HttpError.ConflictingFraming { .. } => 400,
+        HttpError.UnsupportedTransferEncoding { .. } => 501,
+        HttpError.UnsupportedContentEncoding { .. } => 415,
+        HttpError.HeaderTooLarge { .. } => 431,
+        HttpError.TooManyHeaders { .. } => 431,
+        HttpError.InvalidUpgrade { .. } => 400,
+        HttpError.ExpectationFailed { .. } => 417,
+    }
+}
+
+pub fn ServerError.status_code(e: ServerError) -> u16 {
+    match e {
+        ServerError.InvalidAddress { .. } => 500,
+        ServerError.BindFailed { .. } => 500,
+        ServerError.AcceptFailed { .. } => 503,
+        ServerError.ConnectionFailed { .. } => 503,
+        ServerError.ConnectionClosed => 503,
+        ServerError.ConnectionTimeout { .. } => 504,
+        ServerError.Overloaded { .. } => 503,
+        ServerError.GracefulShutdown => 503,
+        ServerError.WorkerFailed { .. } => 500,
+        ServerError.TlsFailed { .. } => 500,
+        ServerError.UnsupportedFeature { .. } => 501,
+    }
+}
+
+pub fn ClientError.status_code(e: ClientError) -> u16 {
+    match e {
+        ClientError.UnsupportedScheme { .. } => 400,
+        ClientError.InvalidUrl { .. } => 400,
+        ClientError.ConnectFailed { .. } => 502,
+        ClientError.ConnectionClosed => 502,
+        ClientError.Timeout { .. } => 504,
+        ClientError.TlsFailed { .. } => 502,
+        ClientError.TooManyRedirects { .. } => 502,
+        ClientError.RedirectLoop { .. } => 502,
+        ClientError.ProtocolError { .. } => 502,
+        ClientError.PoolExhausted { .. } => 503,
+        ClientError.Cancelled => 503,
+    }
+}
+
+pub fn RouterError.status_code(e: RouterError) -> u16 {
+    match e {
+        RouterError.EmptyPattern => 500,
+        RouterError.InvalidPattern { .. } => 500,
+        RouterError.DuplicateRoute { .. } => 500,
+        RouterError.ConflictingRoute { .. } => 500,
+        RouterError.RouteNotFound { .. } => 404,
+        RouterError.MethodNotAllowed { .. } => 405,
+        RouterError.InvalidParam { .. } => 400,
+        RouterError.MissingParam { .. } => 400,
+        RouterError.TooManyRoutes { .. } => 500,
+    }
+}
+
+pub fn MiddlewareError.status_code(e: MiddlewareError) -> u16 {
+    match e {
+        MiddlewareError.Unknown { .. } => 500,
+        MiddlewareError.Duplicate { .. } => 500,
+        MiddlewareError.Cycle { .. } => 500,
+        MiddlewareError.MissingDependency { .. } => 500,
+        MiddlewareError.Aborted { .. } => 503,
+        MiddlewareError.Rejected { .. } => 403,
+        MiddlewareError.Timeout { .. } => 504,
+        MiddlewareError.Failed { .. } => 500,
+    }
+}
+
+pub fn BodyError.status_code(e: BodyError) -> u16 {
+    match e {
+        BodyError.TooLarge { .. } => 413,
+        BodyError.UnexpectedEof { .. } => 400,
+        BodyError.InvalidChunk { .. } => 400,
+        BodyError.InvalidContentLength { .. } => 400,
+        BodyError.LengthMismatch { .. } => 400,
+        BodyError.UnsupportedContentType { .. } => 415,
+        BodyError.UnsupportedEncoding { .. } => 415,
+        BodyError.DecodeFailed { .. } => 400,
+        BodyError.EncodeFailed { .. } => 500,
+        BodyError.TrailingData { .. } => 400,
+        BodyError.AlreadyConsumed => 500,
+    }
+}
+
+pub fn ConfigError.status_code(e: ConfigError) -> u16 {
+    match e {
+        ConfigError.Missing { .. } => 500,
+        ConfigError.InvalidValue { .. } => 500,
+        ConfigError.InvalidAddress { .. } => 500,
+        ConfigError.InvalidLimit { .. } => 500,
+        ConfigError.UnknownOption { .. } => 500,
+        ConfigError.Conflicting { .. } => 500,
+        ConfigError.InvalidTls { .. } => 500,
+    }
+}
+
+/// Whether retrying the operation could reasonably succeed.
+pub fn ServerError.is_retryable(e: ServerError) -> bool {
+    match e {
+        ServerError.AcceptFailed { .. } => true,
+        ServerError.ConnectionFailed { .. } => true,
+        ServerError.ConnectionTimeout { .. } => true,
+        ServerError.Overloaded { .. } => true,
+        _ => false,
+    }
+}
+
+pub fn ClientError.is_retryable(e: ClientError) -> bool {
+    match e {
+        ClientError.ConnectFailed { .. } => true,
+        ClientError.ConnectionClosed => true,
+        ClientError.Timeout { .. } => true,
+        ClientError.PoolExhausted { .. } => true,
+        _ => false,
+    }
+}
+
+pub fn Error.category(e: Error) -> Category {
+    match e {
+        Error.Http(inner) => inner.category(),
+        Error.Server(inner) => inner.category(),
+        Error.Client(inner) => inner.category(),
+        Error.Router(inner) => inner.category(),
+        Error.Middleware(inner) => inner.category(),
+        Error.Body(inner) => inner.category(),
+        Error.Config(inner) => inner.category(),
+    }
+}
+
+pub fn Error.status_code(e: Error) -> u16 {
+    match e {
+        Error.Http(inner) => inner.status_code(),
+        Error.Server(inner) => inner.status_code(),
+        Error.Client(inner) => inner.status_code(),
+        Error.Router(inner) => inner.status_code(),
+        Error.Middleware(inner) => inner.status_code(),
+        Error.Body(inner) => inner.status_code(),
+        Error.Config(inner) => inner.status_code(),
+    }
+}
+
+pub fn Error.is_retryable(e: Error) -> bool {
+    match e {
+        Error.Server(inner) => inner.is_retryable(),
+        Error.Client(inner) => inner.is_retryable(),
+        _ => false,
+    }
+}
