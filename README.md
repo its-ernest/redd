@@ -29,14 +29,15 @@ fn user(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("user ${req.param("id") ?? "?"}")
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, redd.errors.RouterError } {
+pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.RouterError, redd.errors.ServerError } {
     let app = redd.App.new()
 
     app.get("/", hello)?
     app.get("/users/:id", user)?
 
-    let res = app.dispatch(redd.http.Method.Get, "/users/7")
-    std.sys.Stdio.write_out("${res.status} ${res.body}\n")?
+    app.serve(redd.ServeConfig {
+        address: "0.0.0.0:8080",
+    })?
 }
 ```
 
@@ -44,12 +45,14 @@ Routes support static paths, `:param` captures, and a trailing `*wildcard`.
 Handlers use `fn(req: redd.http.Request, mut res: redd.http.Response)` and
 fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empty`.
 The router answers unmatched paths with `404` and wrong methods with `405` plus
-an `Allow` header. A live `listen` transport is not wired yet.
+an `Allow` header.
 
-Run the complete dispatch example from the repository root:
+Run the complete server example from the repository root, then try it:
 
 ```bash
 blood run redd.examples.quickstart.main
+curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8080/users/7
 ```
 
 ## Docs

@@ -1,0 +1,130 @@
+namespace redd.server
+
+/// Adapts a redd app to Blood's low-level HTTP/1.1 handler interface.
+pub struct ServerHandler {
+    priv app: redd.App,
+}
+
+pub fn ServerHandler.new(move app: redd.App) -> ServerHandler {
+    ServerHandler { app }
+}
+
+fn method_from_http(method: http.Method) -> Option<redd.http.Method> {
+    match method {
+        http.Method.Get => .Some(redd.http.Method.Get),
+        http.Method.Head => .Some(redd.http.Method.Head),
+        http.Method.Post => .Some(redd.http.Method.Post),
+        http.Method.Put => .Some(redd.http.Method.Put),
+        http.Method.Delete => .Some(redd.http.Method.Delete),
+        http.Method.Patch => .Some(redd.http.Method.Patch),
+        http.Method.Options => .Some(redd.http.Method.Options),
+        http.Method.Connect => .Some(redd.http.Method.Connect),
+        http.Method.Trace => .Some(redd.http.Method.Trace),
+        http.Method.Query => .None,
+    }
+}
+
+/// Copies Blood's validated header lines into redd's header list.
+fn headers_from_wire(head: http.RequestHead, rx: [u8]) -> Vec<redd.http.Header> {
+    let headers: Vec<redd.http.Header> = []
+    let start = head.headers.off.to_u64()
+    let end = start + head.headers.len.to_u64()
+    if end > rx.len {
+        return headers
+    }
+    let at = start
+    while at < end {
+        let eol = http.line_end_of(rx, at, end)
+        if eol >= end {
+            break
+        }
+        let colon = std.bytes.find_byte(rx, at, eol, ':')
+        if colon > at && colon < eol {
+            let name = http.text(rx, at, colon) ?? ""
+            let raw_value = http.text(rx, colon + 1, eol) ?? ""
+            if !name.is_empty() {
+                let value = raw_value.trim()
+                headers.push(redd.http.Header { name: name, value: value })
+            }
+        }
+        at = eol + 2
+    }
+    headers
+}
+
+/// Converts a Blood wire request into a redd request, or `None` for unsupported methods.
+fn request_from_wire(req: http.WireRequest, rx: [u8]) -> Option<redd.http.Request> {
+    let method = match method_from_http(req.head.method) {
+        .Some(method) => method,
+        .None => return .None,
+    }
+    .Some(redd.http.Request {
+        method: method,
+        path: http.path(rx, req.head),
+        query: http.query_text(rx, req.head),
+        headers: headers_from_wire(req.head, rx),
+        params: [],
+    })
+}
+
+/// Converts a redd response into Blood's response value for `http.write_response`.
+fn response_to_http(move response: redd.http.Response) -> http.Response {
+    let content_type = response.header("Content-Type") ?? ""
+    let lines = std.text.with_capacity(0)
+    for header in response.headers {
+        let is_content_type = std.bytes.eq_ignore_ascii_case(
+            header.name,
+            0,
+            header.name.len(),
+            "Content-Type",
+        )
+        if !is_content_type {
+            lines.push(header.name)
+            lines.push(": ")
+            lines.push(header.value)
+            lines.push("\r\n")
+        }
+    }
+    let body = if response.body.len == 0 {
+        http.Body.Empty
+    } else {
+        http.Body.Text(response.body.clone())
+    }
+    http.Response {
+        status: response.status,
+        content_type: content_type,
+        headers: lines,
+        body: body,
+    }
+}
+
+fn write_not_implemented(date: [u8], mut tx: std.bytes.Bytes) {
+    let response = redd.http.Response.new()
+    response.status(501)
+    response.text("Not Implemented")
+    http.write_response(mut tx, response_to_http(move response), date, true, http.BodyMode.Full)
+}
+
+impl http.Handler for ServerHandler {
+    fn check_head(mut h: Self, head: http.RequestHead, _rx: [u8], date: [u8], mut tx: std.bytes.Bytes) -> bool {
+        if head.method is http.Method.Query {
+            write_not_implemented(date, mut tx)
+            return false
+        }
+        true
+    }
+
+    fn handle(mut h: Self, req: http.WireRequest, rx: [u8], date: [u8], close: bool, mut tx: std.bytes.Bytes) {
+        let request = match request_from_wire(req, rx) {
+            .Some(request) => request,
+            .None => {
+                write_not_implemented(date, mut tx)
+                return
+            },
+        }
+        let is_head = req.head.method is http.Method.Head
+        let response = h.app.handle(move request)
+        let mode: http.BodyMode = if is_head { http.BodyMode.HeadOnly } else { http.BodyMode.Full }
+        http.write_response(mut tx, response_to_http(move response), date, close, mode)
+    }
+}

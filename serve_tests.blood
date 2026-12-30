@@ -1,0 +1,13 @@
+namespace redd
+
+test "serve config stores address" {
+    let config = ServeConfig { address: "0.0.0.0:8080" }
+    assert config.address == "0.0.0.0:8080"
+}
+
+test "serve address parses IPv4 host and port" {
+    assert parse_serve_address("0.0.0.0:8080") == .Some((0u32, 8080u16))
+    assert parse_serve_address("127.0.0.1:9090") == .Some((2130706433u32, 9090u16))
+    assert parse_serve_address("not-an-address") is .None
+    assert parse_serve_address("[::1]:8080") is .None
+}

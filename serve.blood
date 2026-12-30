@@ -1,0 +1,37 @@
+namespace redd
+
+/// Settings for `App.serve`.
+@derive(Eq, Show)
+pub struct ServeConfig {
+    pub address: str,
+}
+
+const MAX_CONNECTIONS: u64 = 10000
+
+/// Parses `ip:port` into an IPv4 address in host byte order and a port.
+fn parse_serve_address(address: str) -> Option<(u32, u16)> {
+    let parsed = std.sys.SocketAddr.parse(address) catch {
+        std.Malformed { .. } => return .None,
+    }
+    match parsed {
+        std.sys.SocketAddr.V4 { ip, port } => .Some((ip.bits(), port)),
+        std.sys.SocketAddr.V6 { .. } => .None,
+    }
+}
+
+/// Binds an IPv4 TCP listener and serves HTTP/1.1 requests using Blood's `http` package
+/// until the task scope around the call is cancelled.
+pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.ServerError } {
+    let (addr, port) = match parse_serve_address(config.address) {
+        .Some(parsed) => parsed,
+        .None => fail redd.errors.ServerError.InvalidAddress { address: config.address.clone() },
+    }
+    let listener = http.listen_on(addr, port) catch {
+        std.sys.IoError { .. } => fail redd.errors.ServerError.BindFailed { address: config.address.clone() },
+    }
+    defer std.sys.Net.close_quiet(move listener)
+    let handler = redd.server.ServerHandler.new(move app)
+    http.serve_handler(listener, mut handler, http.Config {}, MAX_CONNECTIONS) catch {
+        std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },
+    }
+}

@@ -1,0 +1,98 @@
+namespace redd.server
+
+fn test_hello(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("hello")
+}
+
+fn test_user(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("user ${req.param("id") ?? "?"}")
+}
+
+test "translates a Blood wire request into a redd request" {
+    let raw = b"GET /users/7?tab=posts HTTP/1.1\r\nHost: example.com\r\nX-Trace: abc\r\n\r\n"
+    let head = http.parse_head(raw, raw.len)?
+    let wire = http.WireRequest { head: head, body: std.bytes.Span { off: raw.len.to_u32(), len: 0 } }
+    let req = match request_from_wire(wire, raw) {
+        .Some(req) => req,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert req.method == redd.http.Method.Get
+    assert req.path == "/users/7"
+    assert req.query == "tab=posts"
+    assert req.header("host") == .Some("example.com")
+    assert req.header("x-trace") == .Some("abc")
+    assert req.headers.len() == 2
+}
+
+test "maps all redd methods and rejects only Blood-only QUERY" {
+    assert method_from_http(http.Method.Get) == .Some(redd.http.Method.Get)
+    assert method_from_http(http.Method.Head) == .Some(redd.http.Method.Head)
+    assert method_from_http(http.Method.Post) == .Some(redd.http.Method.Post)
+    assert method_from_http(http.Method.Put) == .Some(redd.http.Method.Put)
+    assert method_from_http(http.Method.Delete) == .Some(redd.http.Method.Delete)
+    assert method_from_http(http.Method.Patch) == .Some(redd.http.Method.Patch)
+    assert method_from_http(http.Method.Options) == .Some(redd.http.Method.Options)
+    assert method_from_http(http.Method.Connect) == .Some(redd.http.Method.Connect)
+    assert method_from_http(http.Method.Trace) == .Some(redd.http.Method.Trace)
+    assert method_from_http(http.Method.Query) is .None
+}
+
+test "server handler rejects QUERY with 501 before body" {
+    let app = redd.App.new()
+    let handler = ServerHandler.new(app)
+    let raw = b"QUERY / HTTP/1.1\r\nHost: example.com\r\n\r\n"
+    let head = http.parse_head(raw, raw.len)?
+    let tx = std.bytes.Bytes.new()
+    let accepted = http.Handler.check_head(mut handler, head, raw, b"", mut tx)
+    assert !accepted
+    let wire = std.bytes.to_str(tx.view_of()) ?? ""
+    assert wire.starts_with("HTTP/1.1 501 ")
+    assert wire.contains("Connection: close\r\n")
+    assert wire.ends_with("Not Implemented")
+}
+
+test "translates a redd response for Blood's writer" {
+    let res = redd.http.Response.new()
+    res.status(201)
+    res.set_header("X-Test", "yes")
+    res.text("hello")
+
+    let out = response_to_http(move res)
+    assert out.status == 201
+    assert out.content_type == "text/plain; charset=utf-8"
+    assert out.headers.contains("X-Test: yes\r\n")
+    match out.body {
+        .Text(body) => assert body == "hello",
+        _ => assert false,
+    }
+}
+
+test "handler dispatch serves routes and omits HEAD body" {
+    let app = redd.App.new()
+    app.get("/", test_hello)?
+    app.get("/users/:id", test_user)?
+    app.head("/", test_hello)?
+    let handler = ServerHandler.new(app)
+
+    let get_raw = b"GET /users/9 HTTP/1.1\r\nHost: example.com\r\n\r\n"
+    let get_head = http.parse_head(get_raw, get_raw.len)?
+    let get_wire = http.WireRequest { head: get_head, body: std.bytes.Span { off: get_raw.len.to_u32(), len: 0 } }
+    let get_tx = std.bytes.Bytes.new()
+    http.Handler.handle(mut handler, get_wire, get_raw, b"", false, mut get_tx)
+    let get_out = std.bytes.to_str(get_tx.view_of()) ?? ""
+    assert get_out.starts_with("HTTP/1.1 200 OK\r\n")
+    assert get_out.ends_with("\r\n\r\nuser 9")
+
+    let head_raw = b"HEAD / HTTP/1.1\r\nHost: example.com\r\n\r\n"
+    let head_only = http.parse_head(head_raw, head_raw.len)?
+    let head_wire = http.WireRequest { head: head_only, body: std.bytes.Span { off: head_raw.len.to_u32(), len: 0 } }
+    let head_tx = std.bytes.Bytes.new()
+    http.Handler.handle(mut handler, head_wire, head_raw, b"", false, mut head_tx)
+    let head_out = std.bytes.to_str(head_tx.view_of()) ?? ""
+    assert head_out.starts_with("HTTP/1.1 200 OK\r\n")
+    assert head_out.contains("Content-Length: 5\r\n")
+    assert head_out.ends_with("\r\n\r\n")
+}
