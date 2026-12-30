@@ -1,0 +1,38 @@
+namespace redd.examples.quickstart
+
+fn hello(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("Hello, World!")
+}
+
+fn user(req: redd.http.Request, mut res: redd.http.Response) {
+    res.status(201)
+    res.text("user ${req.param("id") ?? "unknown"}")
+}
+
+fn file(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("file: ${req.param("path") ?? ""}")
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, redd.errors.RouterError } {
+    let app = redd.App.new()
+
+    app.get("/", hello)?
+    app.get("/users/:id", user)?
+    app.get("/files/*path", file)?
+
+    let home = app.dispatch(redd.http.Method.Get, "/")
+    std.sys.Stdio.write_out("GET / -> ${home.status} ${home.body}\n")?
+
+    let by_id = app.dispatch(redd.http.Method.Get, "/users/7")
+    std.sys.Stdio.write_out("GET /users/7 -> ${by_id.status} ${by_id.body}\n")?
+
+    let by_path = app.dispatch(redd.http.Method.Get, "/files/docs/readme.md")
+    std.sys.Stdio.write_out("GET /files/docs/readme.md -> ${by_path.status} ${by_path.body}\n")?
+
+    let wrong_method = app.dispatch(redd.http.Method.Delete, "/")
+    let allow = wrong_method.header("Allow") ?? "none"
+    std.sys.Stdio.write_out("DELETE / -> ${wrong_method.status} ${wrong_method.body} (Allow: ${allow})\n")?
+
+    let missing = app.dispatch(redd.http.Method.Get, "/missing")
+    std.sys.Stdio.write_out("GET /missing -> ${missing.status} ${missing.body}\n")?
+}

@@ -46,6 +46,12 @@ fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empt
 The router answers unmatched paths with `404` and wrong methods with `405` plus
 an `Allow` header. A live `listen` transport is not wired yet.
 
+Run the complete dispatch example from the repository root:
+
+```bash
+blood run redd.examples.quickstart.main
+```
+
 ## Docs
 
 * Getting started: `docs/getting-started.md`
