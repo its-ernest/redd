@@ -1,5 +1,6 @@
 namespace redd.router
 
+/// Ranks a segment for specificity: static > param > wildcard.
 fn segment_rank(segment: Segment) -> u8 {
     match segment {
         Segment.Static { .. } => 3,
@@ -8,6 +9,7 @@ fn segment_rank(segment: Segment) -> u8 {
     }
 }
 
+/// Returns true when `candidate` outranks `current` at the first differing segment.
 fn more_specific(candidate: Route, current: Route) -> bool {
     let n = std.num.min(candidate.segments.len(), current.segments.len())
     for i in 0..n {
@@ -20,14 +22,17 @@ fn more_specific(candidate: Route, current: Route) -> bool {
     false
 }
 
+/// Matches a parsed route against a path, returning captured parameters or `None`.
 fn match_route(route: Route, path: str, parts: Vec<str>) -> Option<Vec<redd.http.Param>> {
     if path.is_empty() || !path.starts_with("/") {
         return .None
     }
+    // Splitting on `/` leaves an empty leading element, so subtract it.
     let seg_count = if path == "/" { 0 } else { parts.len() - 1 }
     let route_len = route.segments.len()
     let has_wild = route_len > 0 && route.segments[route_len - 1] is Segment.Wildcard { .. }
     let fixed = if has_wild { route_len - 1 } else { route_len }
+    // A wildcard accepts zero or more trailing segments; non-wildcards must match exactly.
     if seg_count < fixed {
         return .None
     }
@@ -55,6 +60,7 @@ fn match_route(route: Route, path: str, parts: Vec<str>) -> Option<Vec<redd.http
     if has_wild {
         match route.segments[route_len - 1] {
             Segment.Wildcard { name } => {
+                // The wildcard captures the remaining path joined with `/`.
                 let rest: Vec<str> = []
                 for j in fixed..seg_count {
                     rest.push(parts[j + 1].clone())

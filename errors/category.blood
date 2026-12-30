@@ -27,6 +27,7 @@ pub enum Error {
     Config(ConfigError),
 }
 
+/// Returns the category of the wrapped error.
 pub fn Error.category(e: Error) -> Category {
     match e {
         Error.Http(inner) => inner.category(),
@@ -39,6 +40,7 @@ pub fn Error.category(e: Error) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for the wrapped error.
 pub fn Error.status_code(e: Error) -> u16 {
     match e {
         Error.Http(inner) => inner.status_code(),
@@ -51,6 +53,7 @@ pub fn Error.status_code(e: Error) -> u16 {
     }
 }
 
+/// Delegates retryability to server and client errors; other categories are not retryable.
 pub fn Error.is_retryable(e: Error) -> bool {
     match e {
         Error.Server(inner) => inner.is_retryable(),

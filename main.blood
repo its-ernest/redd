@@ -1,9 +1,11 @@
 namespace redd
 
+/// Returns the package smoke-test greeting.
 pub fn greet() -> str {
     "hello from redd\n"
 }
 
+/// Writes the smoke-test greeting to standard output.
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out(greet())?
 }

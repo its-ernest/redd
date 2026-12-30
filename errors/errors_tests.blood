@@ -42,6 +42,7 @@ test "umbrella error delegates" {
     assert retryable.is_retryable()
 }
 
+/// Test helper that accepts status codes in the 100..599 range.
 fn check_status(code: u16) -> u16 fails { HttpError } {
     if code < 100 || code > 599 {
         fail HttpError.InvalidStatus { code }

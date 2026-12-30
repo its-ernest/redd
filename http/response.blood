@@ -8,10 +8,12 @@ pub struct Response {
     pub body: str,
 }
 
+/// Creates an empty 200 response with no headers or body.
 pub fn Response.new() -> Response {
     Response { status: 200, headers: [], body: "" }
 }
 
+/// Sets the response status code.
 pub fn Response.status(mut response: Response, code: u16) {
     response.status = code
 }
@@ -24,6 +26,7 @@ pub fn Response.text(mut response: Response, body: str) {
     }
 }
 
+/// Sets the body as HTML and replaces Content-Type with the HTML media type.
 pub fn Response.html(mut response: Response, body: str) {
     response.body = body.clone()
     response.set_header("Content-Type", "text/html; charset=utf-8")
@@ -48,6 +51,7 @@ pub fn Response.redirect(mut response: Response, location: str, code: u16) {
     response.body = ""
 }
 
+/// First response header matching `name` case-insensitively, or `None`.
 pub fn Response.header(response: Response, name: str) -> Option<str> {
     for header in response.headers {
         if std.bytes.eq_ignore_ascii_case(header.name, 0, header.name.len(), name) {

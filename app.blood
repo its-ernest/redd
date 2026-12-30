@@ -5,14 +5,17 @@ pub struct App {
     priv router: redd.router.Router,
 }
 
+/// Creates an empty application with no registered routes.
 pub fn App.new() -> App {
     App { router: redd.router.Router.new() }
 }
 
+/// Returns the number of routes registered on the application.
 pub fn App.len(app: App) -> u64 {
     app.router.len()
 }
 
+/// Registers a handler for an explicit method and route pattern.
 pub fn App.route(
     mut app: App,
     method: redd.http.Method,
@@ -22,6 +25,7 @@ pub fn App.route(
     app.router.add(method, pattern, handler)?
 }
 
+/// Registers a GET route, validating the pattern and checking for conflicts.
 pub fn App.get(
     mut app: App,
     pattern: str,
@@ -30,6 +34,7 @@ pub fn App.get(
     app.router.get(pattern, handler)?
 }
 
+/// Registers a POST route, validating the pattern and checking for conflicts.
 pub fn App.post(
     mut app: App,
     pattern: str,
@@ -38,6 +43,7 @@ pub fn App.post(
     app.router.post(pattern, handler)?
 }
 
+/// Registers a PUT route, validating the pattern and checking for conflicts.
 pub fn App.put(
     mut app: App,
     pattern: str,
@@ -46,6 +52,7 @@ pub fn App.put(
     app.router.put(pattern, handler)?
 }
 
+/// Registers a PATCH route, validating the pattern and checking for conflicts.
 pub fn App.patch(
     mut app: App,
     pattern: str,
@@ -54,6 +61,7 @@ pub fn App.patch(
     app.router.patch(pattern, handler)?
 }
 
+/// Registers a DELETE route, validating the pattern and checking for conflicts.
 pub fn App.delete(
     mut app: App,
     pattern: str,
@@ -62,6 +70,7 @@ pub fn App.delete(
     app.router.delete(pattern, handler)?
 }
 
+/// Registers a HEAD route, validating the pattern and checking for conflicts.
 pub fn App.head(
     mut app: App,
     pattern: str,
@@ -70,6 +79,7 @@ pub fn App.head(
     app.router.head(pattern, handler)?
 }
 
+/// Registers an OPTIONS route, validating the pattern and checking for conflicts.
 pub fn App.options(
     mut app: App,
     pattern: str,
@@ -78,6 +88,7 @@ pub fn App.options(
     app.router.options(pattern, handler)?
 }
 
+/// Resolves a method and path without running the matched handler.
 pub fn App.resolve(app: App, method: redd.http.Method, path: str) -> redd.router.Resolved {
     app.router.resolve(method, path)
 }

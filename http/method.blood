@@ -14,6 +14,7 @@ pub enum Method {
     Patch,
 }
 
+/// Returns the uppercase wire spelling for a method.
 pub fn Method.text(method: Method) -> str {
     match method {
         Method.Get => "GET",
@@ -28,6 +29,7 @@ pub fn Method.text(method: Method) -> str {
     }
 }
 
+/// Parses a method name case-insensitively, failing with `InvalidMethod` when unknown.
 pub fn Method.parse(text: str) -> Method fails { redd.errors.HttpError } {
     if std.bytes.eq_ignore_ascii_case(text, 0, text.len(), "GET") {
         Method.Get

@@ -5,10 +5,12 @@ pub struct ServerHandler {
     priv app: redd.App,
 }
 
+/// Wraps a redd app in the Blood `http.Handler` adapter.
 pub fn ServerHandler.new(move app: redd.App) -> ServerHandler {
     ServerHandler { app }
 }
 
+/// Maps Blood's HTTP methods to redd methods; Blood-only `QUERY` is unsupported.
 fn method_from_http(method: http.Method) -> Option<redd.http.Method> {
     match method {
         http.Method.Get => .Some(redd.http.Method.Get),
@@ -29,6 +31,7 @@ fn headers_from_wire(head: http.RequestHead, rx: [u8]) -> Vec<redd.http.Header> 
     let headers: Vec<redd.http.Header> = []
     let start = head.headers.off.to_u64()
     let end = start + head.headers.len.to_u64()
+    // Reject malformed spans instead of reading outside the receive buffer.
     if end > rx.len {
         return headers
     }
@@ -69,6 +72,7 @@ fn request_from_wire(req: http.WireRequest, rx: [u8]) -> Option<redd.http.Reques
 
 /// Converts a redd response into Blood's response value for `http.write_response`.
 fn response_to_http(move response: redd.http.Response) -> http.Response {
+    // Blood carries Content-Type separately from the raw header block.
     let content_type = response.header("Content-Type") ?? ""
     let lines = std.text.with_capacity(0)
     for header in response.headers {
@@ -85,6 +89,7 @@ fn response_to_http(move response: redd.http.Response) -> http.Response {
             lines.push("\r\n")
         }
     }
+    // Empty bodies use Blood's Empty variant so no framing body is emitted.
     let body = if response.body.len == 0 {
         http.Body.Empty
     } else {
@@ -98,6 +103,7 @@ fn response_to_http(move response: redd.http.Response) -> http.Response {
     }
 }
 
+/// Writes a 501 response and closes the connection for unsupported methods.
 fn write_not_implemented(date: [u8], mut tx: std.bytes.Bytes) {
     let response = redd.http.Response.new()
     response.status(501)
@@ -106,6 +112,7 @@ fn write_not_implemented(date: [u8], mut tx: std.bytes.Bytes) {
 }
 
 impl http.Handler for ServerHandler {
+    /// Rejects Blood-only methods such as `QUERY` before the body is read.
     fn check_head(mut h: Self, head: http.RequestHead, _rx: [u8], date: [u8], mut tx: std.bytes.Bytes) -> bool {
         if head.method is http.Method.Query {
             write_not_implemented(date, mut tx)
@@ -114,6 +121,7 @@ impl http.Handler for ServerHandler {
         true
     }
 
+    /// Translates the wire request, dispatches it through the app, and writes the response.
     fn handle(mut h: Self, req: http.WireRequest, rx: [u8], date: [u8], close: bool, mut tx: std.bytes.Bytes) {
         let request = match request_from_wire(req, rx) {
             .Some(request) => request,

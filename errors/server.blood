@@ -16,6 +16,7 @@ pub enum ServerError {
     UnsupportedFeature { feature: str },
 }
 
+/// Returns the top-level category for a server error.
 pub fn ServerError.category(e: ServerError) -> Category {
     match e {
         ServerError.InvalidAddress { .. } => Category.Server,
@@ -32,6 +33,7 @@ pub fn ServerError.category(e: ServerError) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for a server error.
 pub fn ServerError.status_code(e: ServerError) -> u16 {
     match e {
         ServerError.InvalidAddress { .. } => 500,

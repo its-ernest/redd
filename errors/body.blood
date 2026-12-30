@@ -16,6 +16,7 @@ pub enum BodyError {
     AlreadyConsumed,
 }
 
+/// Returns the top-level category for a body error.
 pub fn BodyError.category(e: BodyError) -> Category {
     match e {
         BodyError.TooLarge { .. } => Category.Body,
@@ -32,6 +33,7 @@ pub fn BodyError.category(e: BodyError) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for a body error.
 pub fn BodyError.status_code(e: BodyError) -> u16 {
     match e {
         BodyError.TooLarge { .. } => 413,

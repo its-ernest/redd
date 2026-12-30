@@ -6,6 +6,7 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
     let best: Option<u64> = .None
     let best_params: Vec<redd.http.Param> = []
     let allowed: Vec<redd.http.Method> = []
+    // Track the most specific method match and methods allowed by other matching paths.
     for i in 0..router.routes.len() {
         let route = router.routes[i]
         match match_route(route, path, parts) {
@@ -31,6 +32,7 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
             Resolved.Found { handler: router.routes[index].handler, params: best_params }
         },
         .None => {
+            // Report 405 with the Allow methods when a path matched another verb.
             if allowed.len() > 0 {
                 let text = ""
                 for i in 0..allowed.len() {
@@ -51,6 +53,7 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
 pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.http.Response {
     match router.resolve(request.method, request.path) {
         Resolved.Found { handler, params } => {
+            // Handlers receive the captured params on a fresh default response.
             request.params = params
             let response = redd.http.Response.new()
             let run = handler

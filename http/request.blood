@@ -25,22 +25,27 @@ pub fn Request.new(method: Method, target: str) -> Request {
     Request { method: method, path: path, query: query, headers: [], params: [] }
 }
 
+/// Builds a GET request from a target such as `/users/7?tab=posts`.
 pub fn Request.get(target: str) -> Request {
     Request.new(Method.Get, target)
 }
 
+/// Builds a POST request from a target such as `/users/7?tab=posts`.
 pub fn Request.post(target: str) -> Request {
     Request.new(Method.Post, target)
 }
 
+/// Builds a PUT request from a target such as `/users/7?tab=posts`.
 pub fn Request.put(target: str) -> Request {
     Request.new(Method.Put, target)
 }
 
+/// Builds a PATCH request from a target such as `/users/7?tab=posts`.
 pub fn Request.patch(target: str) -> Request {
     Request.new(Method.Patch, target)
 }
 
+/// Builds a DELETE request from a target such as `/users/7?tab=posts`.
 pub fn Request.delete(target: str) -> Request {
     Request.new(Method.Delete, target)
 }
@@ -55,10 +60,12 @@ pub fn Request.param(request: Request, name: str) -> Option<str> {
     .None
 }
 
+/// Captured path parameter by name, or `fallback` when the parameter is missing.
 pub fn Request.param_or(request: Request, name: str, fallback: str) -> str {
     request.param(name) ?? fallback.clone()
 }
 
+/// First request header matching `name` case-insensitively, or `None`.
 pub fn Request.header(request: Request, name: str) -> Option<str> {
     for header in request.headers {
         if std.bytes.eq_ignore_ascii_case(header.name, 0, header.name.len(), name) {

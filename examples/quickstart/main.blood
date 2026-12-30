@@ -1,17 +1,21 @@
 namespace redd.examples.quickstart
 
+/// Handles `GET /` with a fixed greeting.
 fn hello(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("Hello, World!")
 }
 
+/// Handles `GET /users/:id` and echoes the captured id.
 fn user(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("user ${req.param("id") ?? "unknown"}")
 }
 
+/// Handles `GET /files/*path` and echoes the captured path.
 fn file(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("file: ${req.param("path") ?? ""}")
 }
 
+/// Builds the quickstart routes and serves HTTP/1.1 on port 8080.
 pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.RouterError, redd.errors.ServerError } {
     let app = redd.App.new()
 

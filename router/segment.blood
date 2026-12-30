@@ -8,6 +8,8 @@ pub enum Segment {
     Wildcard { name: str },
 }
 
+/// Checks that a parameter name is non-empty and uses only ASCII letters,
+/// digits, or underscores.
 fn valid_name(name: str) -> bool {
     if name.is_empty() {
         return false
@@ -22,6 +24,8 @@ fn valid_name(name: str) -> bool {
     true
 }
 
+/// Parses a route pattern into segments, failing on empty, malformed, misplaced,
+/// or duplicate parameter markers.
 fn parse_pattern(pattern: str) -> Vec<Segment> fails { redd.errors.RouterError } {
     if pattern.is_empty() {
         fail redd.errors.RouterError.EmptyPattern
@@ -73,6 +77,8 @@ fn parse_pattern(pattern: str) -> Vec<Segment> fails { redd.errors.RouterError }
     segments
 }
 
+/// Returns true when two patterns have the same literal values and marker kinds,
+/// regardless of parameter names; used to reject conflicting routes.
 fn same_shape(a: Vec<Segment>, b: Vec<Segment>) -> bool {
     if a.len() != b.len() {
         return false

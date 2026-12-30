@@ -1,9 +1,11 @@
 namespace redd.server
 
+/// Test handler that returns a fixed greeting.
 fn test_hello(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("hello")
 }
 
+/// Test handler that echoes the captured `id` parameter.
 fn test_user(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("user ${req.param("id") ?? "?"}")
 }

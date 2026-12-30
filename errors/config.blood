@@ -12,6 +12,7 @@ pub enum ConfigError {
     InvalidTls { detail: str },
 }
 
+/// Returns the top-level category for a configuration error.
 pub fn ConfigError.category(e: ConfigError) -> Category {
     match e {
         ConfigError.Missing { .. } => Category.Config,
@@ -24,6 +25,7 @@ pub fn ConfigError.category(e: ConfigError) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for a configuration error.
 pub fn ConfigError.status_code(e: ConfigError) -> u16 {
     match e {
         ConfigError.Missing { .. } => 500,

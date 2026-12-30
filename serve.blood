@@ -8,7 +8,8 @@ pub struct ServeConfig {
 
 const MAX_CONNECTIONS: u64 = 10000
 
-/// Parses `ip:port` into an IPv4 address in host byte order and a port.
+/// Parses `ip:port` into an IPv4 address in host byte order and a port; returns
+/// `None` for malformed addresses and IPv6 forms.
 fn parse_serve_address(address: str) -> Option<(u32, u16)> {
     let parsed = std.sys.SocketAddr.parse(address) catch {
         std.Malformed { .. } => return .None,

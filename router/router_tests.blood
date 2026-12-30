@@ -1,27 +1,33 @@
 namespace redd.router
 
+/// Test handler that returns a fixed greeting.
 fn hello(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("hello")
 }
 
+/// Test handler that echoes the captured `id` parameter.
 fn echo_id(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("id:${req.param("id") ?? "none"}")
 }
 
+/// Test handler that echoes the captured `rest` wildcard parameter.
 fn echo_rest(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("rest:${req.param("rest") ?? "none"}")
 }
 
+/// Test handler that returns the query string with a 201 status.
 fn echo_query(req: redd.http.Request, mut res: redd.http.Response) {
     res.status(201)
     res.text(req.query)
 }
 
+/// Test handler that returns a 201 created response.
 fn created(req: redd.http.Request, mut res: redd.http.Response) {
     res.status(201)
     res.text("created")
 }
 
+/// Test handler that returns a 200 ok response.
 fn ok(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("ok")
 }

@@ -13,6 +13,7 @@ pub enum MiddlewareError {
     Failed { name: str, detail: str },
 }
 
+/// Returns the top-level category for a middleware error.
 pub fn MiddlewareError.category(e: MiddlewareError) -> Category {
     match e {
         MiddlewareError.Unknown { .. } => Category.Middleware,
@@ -26,6 +27,7 @@ pub fn MiddlewareError.category(e: MiddlewareError) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for a middleware error.
 pub fn MiddlewareError.status_code(e: MiddlewareError) -> u16 {
     match e {
         MiddlewareError.Unknown { .. } => 500,

@@ -14,6 +14,7 @@ pub enum RouterError {
     TooManyRoutes { limit: u64 },
 }
 
+/// Returns the top-level category for a router error.
 pub fn RouterError.category(e: RouterError) -> Category {
     match e {
         RouterError.EmptyPattern => Category.Router,
@@ -28,6 +29,7 @@ pub fn RouterError.category(e: RouterError) -> Category {
     }
 }
 
+/// Returns the suggested HTTP status code for a router error.
 pub fn RouterError.status_code(e: RouterError) -> u16 {
     match e {
         RouterError.EmptyPattern => 500,

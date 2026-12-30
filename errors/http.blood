@@ -21,6 +21,7 @@ pub enum HttpError {
     ExpectationFailed { value: str },
 }
 
+/// Returns the top-level category for an HTTP protocol error.
 pub fn HttpError.category(e: HttpError) -> Category {
     match e {
         HttpError.InvalidMethod { .. } => Category.Http,

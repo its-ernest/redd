@@ -1,0 +1,123 @@
+# Routing
+
+Routes connect HTTP methods and path patterns to handlers.
+
+## Register routes
+
+```rust
+let app = redd.App.new()
+
+app.get("/", home)?
+app.post("/users", create_user)?
+app.put("/users/:id", update_user)?
+app.route(redd.http.Method.Patch, "/users/:id", patch_user)?
+```
+
+Verb helpers work for `get`, `post`, `put`, `patch`, `delete`, `head`, and
+`options`. `app.route(method, pattern, handler)` registers any `redd.http.Method`.
+
+Registration fails with `redd.errors.RouterError`. Use `?` to propagate, `??`
+for a fallback, or `try`/`catch` to handle it.
+
+## Patterns
+
+redd supports three segment kinds:
+
+- `/users/me` is a static segment.
+- `/users/:id` captures one non-empty segment as `id`.
+- `/files/*path` captures the rest of the path as `path`.
+
+Pattern rules:
+
+- A pattern must start with `/`.
+- `/` is valid. Other patterns cannot contain empty segments such as `//` or a
+  trailing `/`.
+- Parameter and wildcard names use letters, digits, or `_`. Names cannot be
+  empty or repeated in the same pattern.
+- `:param` matches exactly one non-empty segment.
+- `*wildcard` must be the last segment. It matches zero or more remaining
+  segments, joined with `/`.
+- Markers must start a segment. `/x/:id` is valid; `/x=:id` is not.
+- Query strings are not part of route patterns. Use `req.query`.
+
+Example: `/files/*path` matches `/files`, `/files/a`, and `/files/a/b.txt`. The
+captured `path` values are `""`, `"a"`, and `"a/b.txt"`.
+
+## Precedence
+
+When several routes match the same path, redd prefers the most specific one at
+the first segment that differs:
+
+1. static segment
+2. `:param` segment
+3. `*wildcard` segment
+
+For these routes:
+
+```rust
+app.get("/users/me", profile)?
+app.get("/users/:id", user)?
+app.get("/users/*rest", rest)?
+```
+
+- `/users/me` uses `profile`
+- `/users/7` uses `user`
+- `/users/a/b` uses `rest`
+
+Equal specificity keeps registration order.
+
+## Reading parameters
+
+```rust
+let id = req.param("id") ?? "unknown"
+let tab = req.param_or("tab", "posts")
+```
+
+`req.param(name)` returns `Option<str>`. `req.param_or(name, fallback)` returns
+the fallback when the parameter is missing.
+
+For a wildcard route `/files/*path`, a request to `/files/docs/readme.md`
+gives `req.param("path") == .Some("docs/readme.md")`.
+
+## Conflicts and errors
+
+Two routes with the same method cannot share a pattern shape:
+
+- Repeating `/users/:id` fails with `RouterError.DuplicateRoute`.
+- Registering `/users/:name` after `/users/:id` fails with
+  `RouterError.ConflictingRoute`, because the shapes match.
+- Different methods may use the same pattern, such as `GET /users/:id` and
+  `DELETE /users/:id`.
+
+Invalid patterns fail with `RouterError.EmptyPattern` or
+`RouterError.InvalidPattern`.
+
+## Not found and wrong method
+
+Matching uses the request path and method:
+
+- No route matches the path: `404 Not Found`.
+- The path matches other methods: `405 Method Not Allowed` with an `Allow`
+  header listing the matching methods.
+
+`app.resolve(method, path)` performs the same lookup without running a handler.
+It returns `Resolved.Found`, `Resolved.NotFound`, or
+`Resolved.MethodNotAllowed`.
+
+`app.handle(request)` dispatches a full request. `app.dispatch(method, target)`
+builds a request from a target such as `/users/7?tab=posts` and dispatches it.
+
+## Handlers
+
+Handlers use this shape:
+
+```rust
+fn handler(req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ok")
+}
+```
+
+Stored handlers are function pointers. They cannot capture locals or declare
+failures.
+
+Previous: [Getting Started](getting-started.md).

@@ -1,6 +1,6 @@
 # Contributing to redd
 
-redd is an experimental, typed HTTP framework for Blood. This file contains
+**`redd`** is an experimental, typed HTTP framework for Blood. This file contains
 the core contribution guidelines: how code is organized, what conventions to
 follow, how changes are verified, and how pull requests are handled.
 
@@ -12,6 +12,9 @@ focused on contribution rules rather than becoming the API reference.
 
 - Keep changes focused. One topic per pull request.
 - Preserve the existing namespace and API shape unless a proposal is accepted.
+- Document the core parts of every function you write, including private
+  helpers and test support functions. A function without meaningful `///` docs
+  is incomplete.
 - Every `.blood` file must stay at or below **350 lines**.
 - Add or update tests with every behavior change.
 - Run `blood check`, `blood test`, and `blood lint` before opening a PR.
@@ -62,8 +65,12 @@ Namespace rules:
   `utils`, `helpers`, and `misc`.
 - Keep internal helpers private unless they are intentionally part of the
   public API.
-- Document public types and functions with `///` comments. Explain behavior
-  and constraints, not syntax.
+- Document types and every function with `///` comments. Explain behavior and
+  constraints, not syntax; this includes public methods, private helpers,
+  trait implementations, and test support functions.
+- Document the core parts inside functions with concise inline comments when a
+  step is not obvious from a clear name—validation, matching precedence, wire
+  translation, and failure mapping are typical examples.
 
 ### Blood style
 
@@ -79,7 +86,7 @@ Namespace rules:
   capture locals or declare failures without a design proposal.
 - Keep error types in the category that owns the failure. New variants need a
   category mapping, status mapping, and tests.
-- Avoid placeholder APIs, silent behavior changes, and undocumented public
+- Avoid placeholder APIs, silent behavior changes, and undocumented
   additions.
 
 ### Files and tests
@@ -99,11 +106,13 @@ Namespace rules:
 1. Decide which namespace owns the change.
 2. Keep protocol behavior in `redd.http`, routing behavior in
    `redd.router`, and application conveniences in `redd`.
-3. Add or update tests in the matching `*_tests.blood` file.
-4. Update the example or `README.md` if user-visible behavior changes.
-5. Put longer explanations in `docs/` when those docs exist; do not turn this
+3. Document the core behavior of every function you add or change, including
+   non-obvious steps inside the body.
+4. Add or update tests in the matching `*_tests.blood` file.
+5. Update the example or `README.md` if user-visible behavior changes.
+6. Put longer explanations in `docs/` when those docs exist; do not turn this
    file into an API manual.
-6. Run the verification commands.
+7. Run the verification commands.
 
 Required commands from the repository root:
 
@@ -171,6 +180,8 @@ proposal. When in doubt, ask first.
 - [ ] Change belongs in the right namespace and files.
 - [ ] Every touched `.blood` file is 350 lines or fewer.
 - [ ] Public names follow the existing naming and ownership style.
+- [ ] Every new or changed function documents its core behavior and any
+      non-obvious steps.
 - [ ] Tests cover the change, including failure paths where relevant.
 - [ ] `blood check` passes.
 - [ ] `blood test` passes.
