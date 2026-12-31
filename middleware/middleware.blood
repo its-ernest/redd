@@ -1,0 +1,95 @@
+namespace redd.middleware
+
+/// A middleware registered on an app with `App.use`.
+@derive(Copy)
+pub struct Middleware {
+    priv kind: MiddlewareKind,
+}
+
+/// Internal middleware variants understood by the dispatcher.
+@derive(Copy)
+priv enum MiddlewareKind {
+    Logger { config: LoggerConfig },
+    Custom { handler: fn(mut Context, Next) },
+}
+
+/// Request and response state handed to each custom middleware.
+pub struct Context {
+    pub request: redd.http.Request,
+    pub response: redd.http.Response,
+}
+
+/// The rest of the onion after a custom middleware.
+@derive(Copy)
+pub struct Next {
+    priv router: view redd.router.Router,
+    priv middlewares: view Vec<Middleware>,
+    priv index: u64,
+}
+
+/// Factory namespace for writing custom middlewares.
+@derive(Copy)
+pub struct Custom {}
+
+/// Builds a custom middleware from a pure request/response function.
+pub fn Custom.new(handler: fn(mut Context, Next)) -> Middleware {
+    Middleware { kind: MiddlewareKind.Custom { handler: handler } }
+}
+
+/// Continues to the next middleware and ultimately the matched route handler.
+pub fn Next.call(next: Next, mut ctx: Context) {
+    run_from(next.router, next.middlewares, next.index, mut ctx)
+}
+
+/// Runs a middleware stack from the start around router dispatch.
+pub fn run(
+    router: view redd.router.Router,
+    middlewares: view Vec<Middleware>,
+    move request: redd.http.Request,
+) -> redd.http.Response {
+    let ctx = Context { request: move request, response: redd.http.Response.new() }
+    run_from(router, middlewares, 0u64, mut ctx)
+    let response = ctx.response
+    response
+}
+
+/// Builds a target string from the path and optional query.
+fn request_target(request: redd.http.Request) -> str {
+    let target = request.path.clone()
+    if !request.query.is_empty() {
+        target.push("?")
+        target.push(request.query)
+    }
+    target
+}
+
+/// Runs one middleware layer and recurses inward in registration order.
+fn run_from(
+    router: view redd.router.Router,
+    middlewares: view Vec<Middleware>,
+    index: u64,
+    mut ctx: Context,
+) {
+    if index >= middlewares.len() {
+        router.dispatch_into(ctx.request.clone(), mut ctx.response)
+        return
+    }
+    let kind = middlewares[index].kind
+    match kind {
+        MiddlewareKind.Logger { config } => {
+            // Logger is pure here; effects are deferred to the server's log flush.
+            let method = ctx.request.method.text()
+            let target = request_target(ctx.request)
+            run_from(router, middlewares, index + 1, mut ctx)
+            record_request(mut ctx.response, config, move method, move target)
+        },
+        MiddlewareKind.Custom { handler } => {
+            let next = Next {
+                router: router,
+                middlewares: middlewares,
+                index: index + 1,
+            }
+            handler(mut ctx, next)
+        },
+    }
+}

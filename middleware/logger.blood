@@ -1,0 +1,138 @@
+namespace redd.middleware
+
+/// Factory namespace for the built-in request Logger middleware.
+@derive(Copy)
+pub struct Logger {}
+
+/// Builds a Logger middleware with the given configuration.
+pub fn Logger.new(config: LoggerConfig = LoggerConfig {}) -> Middleware {
+    Middleware { kind: MiddlewareKind.Logger { config: config } }
+}
+
+/// A request log record queued by Logger middleware for the server to emit.
+@derive(Eq, Show)
+pub struct LogRecord {
+    pub format: LoggerFormat,
+    pub color: bool,
+    pub level: LoggerLevel,
+    pub method: str,
+    pub target: str,
+    pub status: u16,
+}
+
+/// JSON shape written for `.JSON` log records.
+@derive(std.Json)
+priv struct JsonLog {
+    level: str,
+    method: str,
+    target: str,
+    status: u16,
+    duration_us: u64,
+}
+
+/// Appends a log record after routing when the response meets the configured level.
+fn record_request(
+    mut response: redd.http.Response,
+    config: LoggerConfig,
+    move method: str,
+    move target: str,
+) {
+    let level = LoggerLevel.for_status(response.status)
+    // Filter before queuing so the server does no work for suppressed requests.
+    if level.severity() < config.level.severity() {
+        return
+    }
+    response.pending_logs.push(LogRecord {
+        format: config.format,
+        color: config.color,
+        level: level,
+        method: method,
+        target: target,
+        status: response.status,
+    })
+}
+
+/// Returns the uppercase text label for a log level.
+fn level_label(level: LoggerLevel) -> str {
+    match level {
+        LoggerLevel.Debug => "DEBUG",
+        LoggerLevel.Info => "INFO",
+        LoggerLevel.Warn => "WARN",
+        LoggerLevel.Error => "ERROR",
+    }
+}
+
+/// Returns the lowercase JSON name for a log level.
+fn level_name(level: LoggerLevel) -> str {
+    match level {
+        LoggerLevel.Debug => "debug",
+        LoggerLevel.Info => "info",
+        LoggerLevel.Warn => "warn",
+        LoggerLevel.Error => "error",
+    }
+}
+
+/// Returns the ANSI color code for a log level.
+fn level_color(level: LoggerLevel) -> str {
+    match level {
+        LoggerLevel.Debug => "36",
+        LoggerLevel.Info => "32",
+        LoggerLevel.Warn => "33",
+        LoggerLevel.Error => "31",
+    }
+}
+
+/// Formats one log record as a text line.
+fn format_text(log: LogRecord, duration_us: u64) -> str {
+    let label = level_label(log.level)
+    let shown = if log.color {
+        "\x1b[${level_color(log.level)}m${label}\x1b[0m"
+    } else {
+        label
+    }
+    "[${shown}] ${log.method} ${log.target} ${log.status} ${duration_us}us\n"
+}
+
+/// Formats one log record as a JSON line.
+fn format_json(log: LogRecord, duration_us: u64) -> str {
+    let line = std.json.encode(JsonLog {
+        level: level_name(log.level),
+        method: log.method.clone(),
+        target: log.target.clone(),
+        status: log.status,
+        duration_us: duration_us,
+    })
+    line.push("\n")
+    line
+}
+
+/// Formats one log record according to its configured format.
+fn format_record(log: LogRecord, duration_us: u64) -> str {
+    match log.format {
+        LoggerFormat.Text => format_text(log, duration_us),
+        LoggerFormat.JSON => format_json(log, duration_us),
+    }
+}
+
+/// Writes queued log records to stdout, returning whether every record was written.
+pub fn emit_logs(logs: Vec<LogRecord>, started_ns: u64, finished_ns: u64) -> bool needs { std.sys.Stdio } {
+    let elapsed_ns = if finished_ns > started_ns {
+        finished_ns - started_ns
+    } else {
+        0u64
+    }
+    let duration_us = elapsed_ns / 1000u64
+    let all_written = true
+    for log in logs {
+        let written = try {
+            std.sys.Stdio.write_out(format_record(log, duration_us))?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if !written {
+            all_written = false
+        }
+    }
+    all_written
+}

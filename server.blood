@@ -111,6 +111,38 @@ fn write_not_implemented(date: [u8], mut tx: std.bytes.Bytes) {
     http.write_response(mut tx, response_to_http(move response), date, true, http.BodyMode.Full)
 }
 
+/// Effectful connection-handler layer used by `App.serve` to emit middleware logs.
+pub layer ServerConn(move app: redd.App): http.ConnHandler needs { std.sys.Clock, std.sys.Stdio } {
+    /// Rejects Blood-only methods such as `QUERY` before the body is read.
+    fn check_head(head: http.RequestHead, _rx: [u8], date: [u8], mut tx: std.bytes.Bytes) -> bool {
+        if head.method is http.Method.Query {
+            write_not_implemented(date, mut tx)
+            return false
+        }
+        true
+    }
+
+    /// Dispatches one wire request, writes its response, and emits queued middleware logs.
+    fn handle(req: http.WireRequest, rx: [u8], date: [u8], close: bool, mut tx: std.bytes.Bytes) {
+        let started = std.sys.Clock.now()
+        let request = match request_from_wire(req, rx) {
+            .Some(request) => request,
+            .None => {
+                write_not_implemented(date, mut tx)
+                return
+            },
+        }
+        let is_head = req.head.method is http.Method.Head
+        let response = app.handle(move request)
+        let logs = response.pending_logs.clone()
+        let finished = std.sys.Clock.now()
+        let mode: http.BodyMode = if is_head { http.BodyMode.HeadOnly } else { http.BodyMode.Full }
+        http.write_response(mut tx, response_to_http(move response), date, close, mode)
+        // Logger is pure during dispatch, so the serving layer flushes its records here.
+        let _ = redd.middleware.emit_logs(logs, started, finished)
+    }
+}
+
 impl http.Handler for ServerHandler {
     /// Rejects Blood-only methods such as `QUERY` before the body is read.
     fn check_head(mut h: Self, head: http.RequestHead, _rx: [u8], date: [u8], mut tx: std.bytes.Bytes) -> bool {

@@ -8,6 +8,8 @@ pub struct Response {
     pub body: str,
     /// HTML file path waiting for the router to fill the body from loaded pages.
     pub pending_html: Option<str> = .None,
+    /// Log records queued by middleware for the server to write.
+    pub pending_logs: Vec<redd.middleware.LogRecord> = [],
 }
 
 /// Creates an empty 200 response with no headers or body.

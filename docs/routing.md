@@ -121,3 +121,4 @@ Stored handlers are function pointers. They cannot capture locals or declare
 failures.
 
 Previous: [Getting Started](getting-started.md).
+Next: [Middleware](middleware.md).

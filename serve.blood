@@ -46,6 +46,32 @@ fn write_serve_message(config: ServeConfig) needs { std.sys.Stdio } fails { redd
     }
 }
 
+/// Runs the HTTP/1.1 reactor with the provided connection-handler service.
+fn run_server(listener: std.os.Fd) needs { http.ConnHandler, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.ServerError } {
+    std.sys.Net.set_nonblocking(listener, true) catch {
+        std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "listener setup failed" },
+    }
+    let raw = listener.borrow().raw_fd()
+    let transport = http.SocketTransport { listener: raw }
+    let reactor = http.Reactor.open(http.Config {}, raw, MAX_CONNECTIONS) catch {
+        std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },
+    }
+    defer http.Reactor.close_sockets(mut reactor, transport)
+    let date = http.DateCache.new()
+    let ms = std.sys.Clock.now() / 1_000_000
+    while !std.tasks.scope_cancelled() {
+        let wait_cap: Option<u64> = .None
+        http.Reactor.wait_until(mut reactor, ms, wait_cap) catch {
+            std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },
+        }
+        let now = date.now()
+        http.Reactor.dispatch_handler_service_sockets(mut reactor, transport, now) catch {
+            std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },
+        }
+        ms = now.ms
+    }
+}
+
 /// Binds an IPv4 TCP listener, prints the configured startup description, and
 /// serves HTTP/1.1 requests using Blood's `http` package until the task scope
 /// around the call is cancelled.
@@ -60,8 +86,8 @@ pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sy
     defer std.sys.Net.close_quiet(move listener)
     // Print only after the listener binds successfully so startup failures stay quiet.
     write_serve_message(config)?
-    let handler = redd.server.ServerHandler.new(move app)
-    http.serve_handler(listener, mut handler, http.Config {}, MAX_CONNECTIONS) catch {
-        std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },
+    // Provide the effectful connection handler so middleware can emit logs in serve.
+    provide { redd.server.ServerConn(move app) } {
+        run_server(listener)?
     }
 }

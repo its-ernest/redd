@@ -29,9 +29,12 @@ fn user(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("user ${req.param("id") ?? "?"}")
 }
 
-pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { redd.errors.RouterError, redd.errors.ServerError } {
+pub fn main() 
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } 
+    fails { redd.errors.RouterError, redd.errors.ServerError } {
     let app = redd.App.new()
 
+    app.use(redd.middleware.Logger.new())
     app.get("/", hello)?
     app.get("/users/:id", user)?
 
@@ -48,6 +51,10 @@ fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empt
 `app.load_html(path)` or `app.load_html_dir(root)`. The router answers unmatched
 paths with `404` and wrong methods with `405` plus an `Allow` header.
 
+Middleware uses an onion model with `app.use(...)`. `Logger` is built in and
+queues request logs that `App.serve` writes to stdout; custom middleware wraps
+dispatch with `redd.middleware.Custom.new(...)`.
+
 Run the complete server example from the repository root, then try it:
 
 ```bash
@@ -60,7 +67,7 @@ curl http://127.0.0.1:8080/users/7
 
 * Getting started: [`docs/getting-started.md`](docs/getting-started.md)
 * Routing: [`docs/routing.md`](docs/routing.md)
-* Middleware: `docs/middleware.md`
+* Middleware: [`docs/middleware.md`](docs/middleware.md)
 * Request and response: `docs/http.md`
 * Concurrency: `docs/concurrency.md`
 

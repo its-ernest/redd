@@ -49,30 +49,35 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
     }
 }
 
-/// Dispatches a request, running the matched handler or producing 404/405.
-pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.http.Response {
+/// Dispatches a request, writing the handler outcome or 404/405 into `response`.
+pub fn Router.dispatch_into(
+    router: Router,
+    move request: redd.http.Request,
+    mut response: redd.http.Response,
+) {
     match router.resolve(request.method, request.path) {
         Resolved.Found { handler, params } => {
-            // Handlers receive the captured params on a fresh default response.
+            // Handlers receive the captured params and the response built by outer layers.
             request.params = params
-            let response = redd.http.Response.new()
             let run = handler
             run(request, mut response)
             apply_pending_html(router, mut response)
-            response
         },
         Resolved.NotFound => {
-            let response = redd.http.Response.new()
             response.status(404)
             response.text("Not Found")
-            response
         },
         Resolved.MethodNotAllowed { allowed } => {
-            let response = redd.http.Response.new()
             response.status(405)
             response.set_header("Allow", allowed)
             response.text("Method Not Allowed")
-            response
         },
     }
+}
+
+/// Dispatches a request into a fresh response, running the matched handler or producing 404/405.
+pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.http.Response {
+    let response = redd.http.Response.new()
+    router.dispatch_into(move request, mut response)
+    response
 }

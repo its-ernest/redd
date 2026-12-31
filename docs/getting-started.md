@@ -109,4 +109,16 @@ curl http://127.0.0.1:8080/page
 Unknown paths return `404 Not Found`. Known paths with the wrong method return
 `405 Method Not Allowed` with an `Allow` header.
 
+## Middleware
+
+Add middleware with `app.use(...)`; earlier middleware wraps later middleware.
+`Logger` is built in:
+
+```rust
+app.use(redd.middleware.Logger.new())
+```
+
+See [Middleware](middleware.md) for logger configuration and custom
+middleware.
+
 Next: [Routing](routing.md).

@@ -1,0 +1,46 @@
+namespace redd.middleware
+
+/// Output format used by the built-in Logger middleware.
+@derive(Copy, Eq, Show)
+pub enum LoggerFormat {
+    Text,
+    JSON,
+}
+
+/// Request severity used to filter Logger output.
+@derive(Copy, Eq, Show)
+pub enum LoggerLevel {
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+/// Configuration for `redd.middleware.Logger.new`, with text, info, and no color defaults.
+@derive(Copy, Eq, Show)
+pub struct LoggerConfig {
+    pub format: LoggerFormat = .Text,
+    pub level: LoggerLevel = .Info,
+    pub color: bool = false,
+}
+
+/// Returns the numeric order of a log level, lower values being more verbose.
+pub fn LoggerLevel.severity(level: LoggerLevel) -> u8 {
+    match level {
+        LoggerLevel.Debug => 0u8,
+        LoggerLevel.Info => 1u8,
+        LoggerLevel.Warn => 2u8,
+        LoggerLevel.Error => 3u8,
+    }
+}
+
+/// Derives a request log level from an HTTP response status code.
+pub fn LoggerLevel.for_status(status: u16) -> LoggerLevel {
+    if status >= 500 {
+        .Error
+    } else if status >= 400 {
+        .Warn
+    } else {
+        .Info
+    }
+}

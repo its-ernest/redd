@@ -3,16 +3,27 @@ namespace redd
 /// A redd application: a router plus the entry points to register and run routes.
 pub struct App {
     priv router: redd.router.Router,
+    priv middlewares: Vec<redd.middleware.Middleware>,
 }
 
-/// Creates an empty application with no registered routes.
+/// Creates an empty application with no registered routes or middleware.
 pub fn App.new() -> App {
-    App { router: redd.router.Router.new() }
+    App { router: redd.router.Router.new(), middlewares: [] }
 }
 
 /// Returns the number of routes registered on the application.
 pub fn App.len(app: App) -> u64 {
     app.router.len()
+}
+
+/// Adds a middleware to the app; earlier middleware wraps later middleware.
+pub fn App.use(mut app: App, middleware: redd.middleware.Middleware) {
+    app.middlewares.push(middleware)
+}
+
+/// Returns the number of middlewares registered on the application.
+pub fn App.middleware_count(app: App) -> u64 {
+    app.middlewares.len()
 }
 
 /// Registers a handler for an explicit method and route pattern.
@@ -108,13 +119,13 @@ pub fn App.resolve(app: App, method: redd.http.Method, path: str) -> redd.router
     app.router.resolve(method, path)
 }
 
-/// Runs a request through routing and its handler.
+/// Runs a request through the middleware stack, routing, and its handler.
 pub fn App.handle(app: App, move request: redd.http.Request) -> redd.http.Response {
-    app.router.dispatch(move request)
+    redd.middleware.run(app.router, app.middlewares, move request)
 }
 
 /// Convenience dispatch for a method and target such as `/users/7?tab=posts`.
 pub fn App.dispatch(app: App, method: redd.http.Method, target: str) -> redd.http.Response {
     let request = redd.http.Request.new(method, target)
-    app.router.dispatch(move request)
+    app.handle(move request)
 }
