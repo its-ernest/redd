@@ -5,9 +5,9 @@ title: "[Proposal]: "
 labels: ["proposal"]
 body:
   - type: textarea
-    id: motivation
+    id: cause
     attributes:
-      label: Motivation
+      label: Cause
       description: Why should REDD make this change?
     validations:
       required: true

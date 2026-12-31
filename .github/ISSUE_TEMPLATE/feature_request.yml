@@ -15,21 +15,21 @@ body:
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
+      label: Proposed solution (Optional)
       description: How should REDD address this?
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: Alternatives considered (Optional)
     validations:
       required: false
 
   - type: textarea
     id: context
     attributes:
-      label: Additional context
+      label: Additional context (Optional)
     validations:
       required: false
