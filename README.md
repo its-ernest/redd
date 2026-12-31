@@ -51,7 +51,7 @@ paths with `404` and wrong methods with `405` plus an `Allow` header.
 Run the complete server example from the repository root, then try it:
 
 ```bash
-blood run redd.examples.quickstart.main
+blood run redd._examples.quickstart.main
 curl http://127.0.0.1:8080/
 curl http://127.0.0.1:8080/users/7
 ```

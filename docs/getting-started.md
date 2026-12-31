@@ -94,7 +94,7 @@ responds with the cached content. A path that was not loaded returns
 ## Run the example
 
 ```bash
-blood run redd.examples.quickstart.main
+blood run redd._examples.quickstart.main
 ```
 
 Then request a few routes:

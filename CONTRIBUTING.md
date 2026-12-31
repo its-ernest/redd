@@ -36,7 +36,7 @@ their own `package.blood` for a deliberate package boundary.
 | `http/` | `redd.http` | HTTP request/response primitives |
 | `router/` | `redd.router` | Route parsing, matching, and dispatch |
 | `errors/` | `redd.errors` | Typed error categories |
-| `examples/quickstart/` | `redd.examples.quickstart` | Runnable server example |
+| `_examples/quickstart/` | `redd._examples.quickstart` | Runnable server example |
 
 Namespace rules:
 
@@ -125,7 +125,7 @@ blood lint
 Runnable example:
 
 ```bash
-blood run redd.examples.quickstart.main
+blood run redd._examples.quickstart.main
 ```
 
 Check file sizes if you added or split files:
@@ -186,7 +186,7 @@ proposal. When in doubt, ask first.
 - [ ] `blood check` passes.
 - [ ] `blood test` passes.
 - [ ] `blood lint` reports no new findings.
-- [ ] `blood run redd.examples.quickstart.main` still works if API or dispatch
+- [ ] `blood run redd._examples.quickstart.main` still works if API or dispatch
       changed.
 - [ ] User-visible changes are reflected in `README.md`, examples, or `docs/`.
 - [ ] You have no more than three open pull requests.

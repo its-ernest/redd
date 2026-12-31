@@ -1,24 +1,35 @@
 namespace redd._examples.quickstart
 
+/// Handles `GET /` with a fixed greeting.
 fn hello(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("Hello, World!")
 }
 
+/// Handles `GET /users/:id` and echoes the captured id.
 fn user(req: redd.http.Request, mut res: redd.http.Response) {
     res.status(201)
     res.text("user ${req.param("id") ?? "unknown"}")
 }
 
+/// Handles `GET /files/*path` and echoes the captured path.
 fn file(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("file: ${req.param("path") ?? ""}")
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, redd.errors.RouterError } {
+/// Handles `GET /page` by rendering the preloaded HTML file.
+fn page(req: redd.http.Request, mut res: redd.http.Response) {
+    res.html("_examples/quickstart/index.html")
+}
+
+/// Runs dispatch smoke checks, then serves HTTP/1.1 on port 8080.
+pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, redd.errors.RouterError, redd.errors.ServerError, redd.errors.RenderError } {
     let app = redd.App.new()
 
+    app.load_html("_examples/quickstart/index.html")?
     app.get("/", hello)?
     app.get("/users/:id", user)?
     app.get("/files/*path", file)?
+    app.get("/page", page)?
 
     let home = app.dispatch(redd.http.Method.Get, "/")
     std.sys.Stdio.write_out("GET / -> ${home.status} ${home.body}\n")?
@@ -35,4 +46,8 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, redd.errors.Route
 
     let missing = app.dispatch(redd.http.Method.Get, "/missing")
     std.sys.Stdio.write_out("GET /missing -> ${missing.status} ${missing.body}\n")?
+
+    app.serve(redd.ServeConfig {
+        address: "0.0.0.0:8080",
+    })?
 }
