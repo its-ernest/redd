@@ -3,16 +3,22 @@ namespace redd.router
 /// The routing table. Routes are matched by path specificity, then insertion order.
 pub struct Router {
     priv routes: Vec<Route>,
+    priv pages: Map<str, str>,
 }
 
-/// Creates an empty routing table.
+/// Creates an empty routing table with no loaded HTML pages.
 pub fn Router.new() -> Router {
-    Router { routes: [] }
+    Router { routes: [], pages: Map.new() }
 }
 
 /// Returns the number of routes in the table.
 pub fn Router.len(router: Router) -> u64 {
     router.routes.len()
+}
+
+/// Returns the number of loaded HTML pages in the router cache.
+pub fn Router.page_count(router: Router) -> u64 {
+    router.pages.len()
 }
 
 /// Adds a route, rejecting duplicate or structurally conflicting patterns.

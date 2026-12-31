@@ -58,6 +58,7 @@ pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.
             let response = redd.http.Response.new()
             let run = handler
             run(request, mut response)
+            apply_pending_html(router, mut response)
             response
         },
         Resolved.NotFound => {

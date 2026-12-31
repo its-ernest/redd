@@ -4,9 +4,26 @@ namespace redd
 @derive(Eq, Show)
 pub struct ServeConfig {
     pub address: str,
+    /// Text shown in the CLI when the server starts. Defaults to empty, which
+    /// prints `Listening on http://<address>`. A trailing newline is added if missing.
+    pub description: str = "",
 }
 
 const MAX_CONNECTIONS: u64 = 10000
+
+/// Builds the CLI startup text for a serve configuration.
+fn serve_message(config: ServeConfig) -> str {
+    let text = if config.description.is_empty() {
+        "Listening on http://${config.address}"
+    } else {
+        config.description.clone()
+    }
+    if text.ends_with("\n") {
+        text
+    } else {
+        "${text}\n"
+    }
+}
 
 /// Parses `ip:port` into an IPv4 address in host byte order and a port; returns
 /// `None` for malformed addresses and IPv6 forms.
@@ -20,9 +37,19 @@ fn parse_serve_address(address: str) -> Option<(u32, u16)> {
     }
 }
 
-/// Binds an IPv4 TCP listener and serves HTTP/1.1 requests using Blood's `http` package
-/// until the task scope around the call is cancelled.
-pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.ServerError } {
+/// Writes the startup message, mapping stdout failures to `OutputFailed`.
+fn write_serve_message(config: ServeConfig) needs { std.sys.Stdio } fails { redd.errors.ServerError } {
+    std.sys.Stdio.write_out(serve_message(config)) catch {
+        std.sys.IoError { .. } => fail redd.errors.ServerError.OutputFailed {
+            detail: "failed to write startup description",
+        },
+    }
+}
+
+/// Binds an IPv4 TCP listener, prints the configured startup description, and
+/// serves HTTP/1.1 requests using Blood's `http` package until the task scope
+/// around the call is cancelled.
+pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { redd.errors.ServerError } {
     let (addr, port) = match parse_serve_address(config.address) {
         .Some(parsed) => parsed,
         .None => fail redd.errors.ServerError.InvalidAddress { address: config.address.clone() },
@@ -31,6 +58,8 @@ pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sy
         std.sys.IoError { .. } => fail redd.errors.ServerError.BindFailed { address: config.address.clone() },
     }
     defer std.sys.Net.close_quiet(move listener)
+    // Print only after the listener binds successfully so startup failures stay quiet.
+    write_serve_message(config)?
     let handler = redd.server.ServerHandler.new(move app)
     http.serve_handler(listener, mut handler, http.Config {}, MAX_CONNECTIONS) catch {
         std.sys.IoError { .. } => fail redd.errors.ServerError.AcceptFailed { detail: "server loop failed" },

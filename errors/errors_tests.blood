@@ -27,9 +27,18 @@ test "categories and status codes" {
     assert body.category() == Category.Body
     assert body.status_code() == 413
 
+    let render = RenderError.ReadFailed { path: "views/missing.html" }
+    assert render.category() == Category.Render
+    assert render.status_code() == 500
+
     let config = ConfigError.InvalidAddress { value: "nope" }
     assert config.category() == Category.Config
     assert config.status_code() == 500
+
+    let output = ServerError.OutputFailed { detail: "stdout closed" }
+    assert output.category() == Category.Server
+    assert output.status_code() == 500
+    assert !output.is_retryable()
 }
 
 test "umbrella error delegates" {

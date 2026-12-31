@@ -1,0 +1,27 @@
+namespace redd.errors
+
+/// Failures while loading HTML files into the render cache.
+@derive(Eq, Show)
+pub enum RenderError {
+    ReadFailed { path: str },
+    WalkFailed { path: str },
+    PageNotFound { path: str },
+}
+
+/// Returns the top-level category for a rendering error.
+pub fn RenderError.category(e: RenderError) -> Category {
+    match e {
+        RenderError.ReadFailed { .. } => Category.Render,
+        RenderError.WalkFailed { .. } => Category.Render,
+        RenderError.PageNotFound { .. } => Category.Render,
+    }
+}
+
+/// Returns the suggested HTTP status code for a rendering error.
+pub fn RenderError.status_code(e: RenderError) -> u16 {
+    match e {
+        RenderError.ReadFailed { .. } => 500,
+        RenderError.WalkFailed { .. } => 500,
+        RenderError.PageNotFound { .. } => 404,
+    }
+}

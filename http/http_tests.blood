@@ -48,9 +48,13 @@ test "response builders set status, body and headers" {
     assert res.body == "hello"
     assert res.header("content-type") == .Some("text/plain; charset=utf-8")
 
-    res.html("<h1>hi</h1>")
-    assert res.body == "<h1>hi</h1>"
+    res.html("views/home.html")
+    assert res.body == ""
+    assert res.pending_html == .Some("views/home.html")
     assert res.header("Content-Type") == .Some("text/html; charset=utf-8")
+
+    res.text("plain")
+    assert res.pending_html is .None
 
     res.json("{\"ok\":true}")
     assert res.header("Content-Type") == .Some("application/json")

@@ -5,6 +5,7 @@ namespace redd.errors
 pub enum ServerError {
     InvalidAddress { address: str },
     BindFailed { address: str },
+    OutputFailed { detail: str },
     AcceptFailed { detail: str },
     ConnectionFailed { detail: str },
     ConnectionClosed,
@@ -21,6 +22,7 @@ pub fn ServerError.category(e: ServerError) -> Category {
     match e {
         ServerError.InvalidAddress { .. } => Category.Server,
         ServerError.BindFailed { .. } => Category.Server,
+        ServerError.OutputFailed { .. } => Category.Server,
         ServerError.AcceptFailed { .. } => Category.Server,
         ServerError.ConnectionFailed { .. } => Category.Server,
         ServerError.ConnectionClosed => Category.Server,
@@ -38,6 +40,7 @@ pub fn ServerError.status_code(e: ServerError) -> u16 {
     match e {
         ServerError.InvalidAddress { .. } => 500,
         ServerError.BindFailed { .. } => 500,
+        ServerError.OutputFailed { .. } => 500,
         ServerError.AcceptFailed { .. } => 503,
         ServerError.ConnectionFailed { .. } => 503,
         ServerError.ConnectionClosed => 503,

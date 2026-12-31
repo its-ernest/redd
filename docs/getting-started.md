@@ -18,15 +18,16 @@ fn hello(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("Hello, World!")
 }
 
-fn user(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("user ${req.param("id") ?? "?"}")
+fn home(req: redd.http.Request, mut res: redd.http.Response) {
+    res.html("views/index.html")
 }
 
-pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.RouterError, redd.errors.ServerError } {
+pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs } fails { redd.errors.RouterError, redd.errors.ServerError, redd.errors.RenderError } {
     let app = redd.App.new()
 
+    app.load_html("views/index.html")?
     app.get("/", hello)?
-    app.get("/users/:id", user)?
+    app.get("/home", home)?
 
     app.serve(redd.ServeConfig {
         address: "0.0.0.0:8080",
@@ -41,12 +42,18 @@ other methods.
 Handlers receive a `redd.http.Request` and fill a `redd.http.Response`.
 Stored handlers cannot capture locals or declare failures.
 
-Route setup fails with `redd.errors.RouterError`. Serving fails with
-`redd.errors.ServerError` and needs `std.sys.Net`, `std.sys.Poll`, and
-`std.sys.Clock`.
+Route setup fails with `redd.errors.RouterError`. HTML loading fails with
+`redd.errors.RenderError` and needs `std.sys.Fs`. Serving fails with
+`redd.errors.ServerError` and needs `std.sys.Net`, `std.sys.Poll`,
+`std.sys.Clock`, and `std.sys.Stdio`.
 
-`App.serve` binds an IPv4 TCP listener and serves HTTP/1.1 until the task scope
-around the call is cancelled. The address must look like `127.0.0.1:8080`.
+`App.serve` binds an IPv4 TCP listener, prints the startup description, and
+serves HTTP/1.1 until the task scope around the call is cancelled. The address
+must look like `127.0.0.1:8080`.
+
+`description` is optional and defaults to empty, which prints
+`Listening on http://<address>`. You can also pass a custom message, version
+line, or multiline ASCII banner. A trailing newline is added when missing.
 
 ## Build a response
 
@@ -59,10 +66,22 @@ res.text("created")
 Other helpers:
 
 - `res.text(body)` sets a plain text body and default `Content-Type`.
-- `res.html(body)` sets an HTML body and `Content-Type`.
+- `res.html(path)` renders a loaded HTML file and sets `Content-Type`.
 - `res.json(body)` sets a raw JSON body and `Content-Type`.
 - `res.empty(code)` sets an empty body and status.
 - `res.redirect(location, code)` sets a redirect status and `Location`.
+
+Handlers cannot read files themselves, so load HTML files during setup:
+
+```rust
+app.load_html("views/index.html")?
+app.load_html_dir("views")?
+```
+
+`app.load_html(path)` reads one file. `app.load_html_dir(root)` loads every
+`.html` and `.htm` file below `root`. Then `res.html("views/index.html")`
+responds with the cached content. A path that was not loaded returns
+`500`.
 
 ## Read a request
 
@@ -84,6 +103,7 @@ Then request a few routes:
 curl http://127.0.0.1:8080/
 curl http://127.0.0.1:8080/users/7
 curl http://127.0.0.1:8080/files/a/b.txt
+curl http://127.0.0.1:8080/page
 ```
 
 Unknown paths return `404 Not Found`. Known paths with the wrong method return

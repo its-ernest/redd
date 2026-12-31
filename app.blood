@@ -88,6 +88,21 @@ pub fn App.options(
     app.router.options(pattern, handler)?
 }
 
+/// Loads an HTML file into the app page cache for `res.html(path)` rendering.
+pub fn App.load_html(mut app: App, path: str) needs { std.sys.Fs } fails { redd.errors.RenderError } {
+    app.router.load_html(path)?
+}
+
+/// Loads every `.html` and `.htm` file under a directory into the app page cache.
+pub fn App.load_html_dir(mut app: App, root: str) needs { std.sys.Fs } fails { redd.errors.RenderError } {
+    app.router.load_html_dir(root)?
+}
+
+/// Returns the number of HTML pages currently cached on the application.
+pub fn App.page_count(app: App) -> u64 {
+    app.router.page_count()
+}
+
 /// Resolves a method and path without running the matched handler.
 pub fn App.resolve(app: App, method: redd.http.Method, path: str) -> redd.router.Resolved {
     app.router.resolve(method, path)

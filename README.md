@@ -29,7 +29,7 @@ fn user(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("user ${req.param("id") ?? "?"}")
 }
 
-pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.RouterError, redd.errors.ServerError } {
+pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { redd.errors.RouterError, redd.errors.ServerError } {
     let app = redd.App.new()
 
     app.get("/", hello)?
@@ -44,8 +44,9 @@ pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.er
 Routes support static paths, `:param` captures, and a trailing `*wildcard`.
 Handlers use `fn(req: redd.http.Request, mut res: redd.http.Response)` and
 fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empty`.
-The router answers unmatched paths with `404` and wrong methods with `405` plus
-an `Allow` header.
+`res.html(path)` renders an HTML file loaded during setup with
+`app.load_html(path)` or `app.load_html_dir(root)`. The router answers unmatched
+paths with `404` and wrong methods with `405` plus an `Allow` header.
 
 Run the complete server example from the repository root, then try it:
 

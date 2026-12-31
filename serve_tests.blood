@@ -1,8 +1,23 @@
 namespace redd
 
-test "serve config stores address" {
+test "serve config stores address and defaults description" {
     let config = ServeConfig { address: "0.0.0.0:8080" }
     assert config.address == "0.0.0.0:8080"
+    assert config.description == ""
+
+    let custom = ServeConfig { address: "0.0.0.0:8080", description: "Running redd" }
+    assert custom.description == "Running redd"
+}
+
+test "serve message uses default or custom description" {
+    let default = ServeConfig { address: "127.0.0.1:9090" }
+    assert serve_message(default) == "Listening on http://127.0.0.1:9090\n"
+
+    let custom = ServeConfig { address: "127.0.0.1:9090", description: "Running redd v0.1.0" }
+    assert serve_message(custom) == "Running redd v0.1.0\n"
+
+    let multiline = ServeConfig { address: "127.0.0.1:9090", description: "REDD\nready\n" }
+    assert serve_message(multiline) == "REDD\nready\n"
 }
 
 test "serve address parses IPv4 host and port" {

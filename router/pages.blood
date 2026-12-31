@@ -1,0 +1,42 @@
+namespace redd.router
+
+/// Reads an HTML file into the router page cache for later rendering.
+pub fn Router.load_html(mut router: Router, path: str) needs { std.sys.Fs } fails { redd.errors.RenderError } {
+    // Load the file once at setup so pure handlers can render it by path.
+    let body = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => fail redd.errors.RenderError.ReadFailed { path: path.clone() },
+        std.Malformed { .. } => fail redd.errors.RenderError.ReadFailed { path: path.clone() },
+    }
+    let _ = router.pages.put(path.clone(), body)
+}
+
+/// Walks a directory and loads every `.html` and `.htm` file it contains.
+pub fn Router.load_html_dir(mut router: Router, root: str) needs { std.sys.Fs } fails { redd.errors.RenderError } {
+    let entries = std.fs_ops.walk_dir(root) catch {
+        std.sys.IoError { .. } => fail redd.errors.RenderError.WalkFailed { path: root.clone() },
+    }
+    for entry in entries {
+        // Skip directories and non-HTML files while preserving walked paths as keys.
+        if !entry.is_dir && (entry.path.ends_with(".html") || entry.path.ends_with(".htm")) {
+            router.load_html(entry.path)?
+        }
+    }
+}
+
+/// Replaces a response's marked HTML path with cached file contents, or a 500 body.
+fn apply_pending_html(router: Router, mut response: redd.http.Response) {
+    let path = match response.pending_html.clone() {
+        .Some(path) => path,
+        .None => return,
+    }
+    response.pending_html = .None
+    // Resolve only loaded pages because handlers run without filesystem access.
+    match router.pages.get_view_str(path) {
+        .Some(body) => response.body = body.to_owned(),
+        .None => {
+            response.status(500)
+            response.text("HTML page not loaded: ${path}")
+            response.set_header("Content-Type", "text/plain; charset=utf-8")
+        },
+    }
+}

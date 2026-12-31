@@ -9,6 +9,7 @@ pub enum Category {
     Router,
     Middleware,
     Body,
+    Render,
     Config,
 }
 
@@ -24,6 +25,7 @@ pub enum Error {
     Router(RouterError),
     Middleware(MiddlewareError),
     Body(BodyError),
+    Render(RenderError),
     Config(ConfigError),
 }
 
@@ -36,6 +38,7 @@ pub fn Error.category(e: Error) -> Category {
         Error.Router(inner) => inner.category(),
         Error.Middleware(inner) => inner.category(),
         Error.Body(inner) => inner.category(),
+        Error.Render(inner) => inner.category(),
         Error.Config(inner) => inner.category(),
     }
 }
@@ -49,6 +52,7 @@ pub fn Error.status_code(e: Error) -> u16 {
         Error.Router(inner) => inner.status_code(),
         Error.Middleware(inner) => inner.status_code(),
         Error.Body(inner) => inner.status_code(),
+        Error.Render(inner) => inner.status_code(),
         Error.Config(inner) => inner.status_code(),
     }
 }

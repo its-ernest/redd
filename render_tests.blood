@@ -1,0 +1,64 @@
+namespace redd
+
+/// Test handler that requests a cached HTML page by path.
+fn html_page(req: redd.http.Request, mut res: redd.http.Response) {
+    res.html("/views/index.html")
+}
+
+/// Test handler that requests an HTML page that was never loaded.
+fn missing_page(req: redd.http.Request, mut res: redd.http.Response) {
+    res.html("/views/missing.html")
+}
+
+test "html helper renders content loaded from a file path" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/views")?
+        std.sys.Fs.write("/views/index.html", b"<h1>Hello</h1>")?
+        let app = App.new()
+        app.load_html("/views/index.html")?
+        app.get("/", html_page)?
+        assert app.page_count() == 1
+
+        let res = app.dispatch(redd.http.Method.Get, "/")
+        assert res.status == 200
+        assert res.body == "<h1>Hello</h1>"
+        assert res.header("Content-Type") == .Some("text/html; charset=utf-8")
+        assert res.pending_html is .None
+    }
+}
+
+test "html helper answers 500 when the page was not loaded" {
+    let app = App.new()
+    app.get("/", missing_page)?
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 500
+    assert res.body == "HTML page not loaded: /views/missing.html"
+    assert res.header("Content-Type") == .Some("text/plain; charset=utf-8")
+}
+
+test "load_html_dir caches only html files" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/pages/sub")?
+        std.sys.Fs.write("/pages/index.html", b"<p>home</p>")?
+        std.sys.Fs.write("/pages/sub/about.htm", b"<p>about</p>")?
+        std.sys.Fs.write("/pages/notes.txt", b"plain")?
+        let app = App.new()
+        app.load_html_dir("/pages")?
+        assert app.page_count() == 2
+        assert app.dispatch(redd.http.Method.Get, "/").status == 404
+    }
+}
+
+test "load_html reports unreadable files" {
+    provide { std.sys.MemFs } {
+        let app = App.new()
+        let failed = try {
+            app.load_html("/missing.html")?
+            false
+        } catch {
+            redd.errors.RenderError.ReadFailed { path } => path == "/missing.html",
+            _ => ?,
+        }
+        assert failed
+    }
+}

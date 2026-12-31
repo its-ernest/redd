@@ -15,13 +15,20 @@ fn file(req: redd.http.Request, mut res: redd.http.Response) {
     res.text("file: ${req.param("path") ?? ""}")
 }
 
+/// Handles `GET /page` by rendering the preloaded HTML file.
+fn page(req: redd.http.Request, mut res: redd.http.Response) {
+    res.html("examples/quickstart/index.html")
+}
+
 /// Builds the quickstart routes and serves HTTP/1.1 on port 8080.
-pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { redd.errors.RouterError, redd.errors.ServerError } {
+pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs } fails { redd.errors.RouterError, redd.errors.ServerError, redd.errors.RenderError } {
     let app = redd.App.new()
 
+    app.load_html("examples/quickstart/index.html")?
     app.get("/", hello)?
     app.get("/users/:id", user)?
     app.get("/files/*path", file)?
+    app.get("/page", page)?
 
     app.serve(redd.ServeConfig {
         address: "0.0.0.0:8080",
