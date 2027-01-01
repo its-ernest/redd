@@ -1,0 +1,54 @@
+namespace redd.middleware
+
+/// Built-in timeout middleware that records a response deadline for the server.
+pub struct Timeout {
+    pub after_ms: u64 = 30_000,
+    pub status: u16 = 408,
+    pub message: str = "Request Timeout",
+}
+
+/// Deadline policy attached to a response by the Timeout middleware.
+@derive(Eq, Show)
+pub struct TimeoutPolicy {
+    pub after_ms: u64,
+    pub status: u16,
+    pub message: str,
+}
+
+impl Middleware for Timeout {
+    /// Records the timeout policy on the response while inner middleware runs.
+    fn handle(timeout: Timeout, mut ctx: Context, next: Next) {
+        ctx.response.pending_timeout = .Some(TimeoutPolicy {
+            after_ms: timeout.after_ms,
+            status: timeout.status,
+            message: timeout.message.clone(),
+        })
+        next.call(mut ctx)
+    }
+}
+
+/// Replaces an over-budget response with the configured timeout response.
+pub fn enforce_timeout(move response: redd.http.Response, elapsed_ns: u64) -> redd.http.Response {
+    if response.pending_timeout is .Some(policy) {
+        if over_budget(elapsed_ns, policy.after_ms) {
+            let timed_out = redd.http.Response.new()
+            timed_out.status(policy.status)
+            timed_out.text(policy.message)
+            // Preserve queued log records and align them with the final status.
+            timed_out.pending_logs = response.pending_logs.clone()
+            for i in 0..timed_out.pending_logs.len() {
+                timed_out.pending_logs[i].status = policy.status
+                timed_out.pending_logs[i].level = LoggerLevel.for_status(policy.status)
+            }
+            return timed_out
+        }
+    }
+    response
+}
+
+/// Returns whether elapsed nanoseconds exceed the configured millisecond budget.
+fn over_budget(elapsed_ns: u64, after_ms: u64) -> bool {
+    let whole_ms = elapsed_ns / 1_000_000u64
+    let remainder = elapsed_ns % 1_000_000u64
+    whole_ms > after_ms || (whole_ms == after_ms && remainder > 0u64)
+}

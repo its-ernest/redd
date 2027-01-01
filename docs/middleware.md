@@ -45,6 +45,40 @@ app.use(redd.middleware.Logger {
 - `format: .Text`
 - `level: .Info`
 - `color: false`
+- `skipper: .None`
+
+### Skipping log records
+
+`redd.middleware.Skipper` decides whether a middleware should skip work for a
+request. Implement `should_skip(ctx)` and pass the value in `Logger.skipper`:
+
+```rust
+struct HealthCheckSkipper {}
+
+impl redd.middleware.Skipper for HealthCheckSkipper {
+    fn should_skip(ctx: redd.middleware.Context) -> bool {
+        ctx.request.path == "/health"
+    }
+}
+
+app.use(redd.middleware.Logger {
+    skipper: Option.Some(HealthCheckSkipper {}),
+})
+```
+
+Skipped requests still run through the rest of the stack and the route
+handler; `Logger` only omits the log record. The `Option.Some(...)` spelling
+lets Blood infer the skipper type. The leading-dot form works when the generic
+type is written explicitly:
+
+```rust
+app.use(redd.middleware.Logger<HealthCheckSkipper> {
+    skipper: .Some(HealthCheckSkipper {}),
+})
+```
+
+`Logger {}` uses `NoSkipper`, which never skips. The same `Skipper` trait can
+be used by custom middleware components.
 
 `LoggerFormat` has `.Text` and `.JSON`. `LoggerLevel` has `.Debug`, `.Info`,
 `.Warn`, and `.Error`. `LoggerLevel.for_status(status)` maps each response
@@ -82,6 +116,57 @@ time with `std.sys.Clock` and writes the queued records to stdout after the
 response is written. Log write failures are ignored so serving continues.
 Tests can inspect `response.pending_logs` directly after dispatch, or call
 `redd.middleware.emit_logs(...)` inside a `std.sys.Stdio.Capture` block.
+
+## Built-in RequestID
+
+`redd.middleware.RequestID` preserves an incoming request ID or derives a
+deterministic one, exposes it to handlers on the request, and echoes it on the
+response:
+
+```rust
+app.use(redd.middleware.RequestID {})
+```
+
+Defaults are `header: "X-Request-ID"` and `prefix: "redd-"`. A non-empty
+incoming header is kept as-is. A missing or empty header is derived from the
+request method, path, and query as a 16-character FNV-1a hex suffix after
+`prefix`.
+
+## Built-in NoCache
+
+`redd.middleware.NoCache` adds cache-prevention headers after inner dispatch:
+
+```rust
+app.use(redd.middleware.NoCache {})
+```
+
+Defaults are:
+
+- `cache_control: "no-store, no-cache, must-revalidate, max-age=0"` on
+  `Cache-Control`
+- `pragma: "no-cache"` on `Pragma`
+- `expires: "0"` on `Expires`
+
+## Built-in Timeout
+
+`redd.middleware.Timeout` records a timeout policy on the response:
+
+```rust
+app.use(redd.middleware.Timeout {
+    after_ms: 5_000,
+    status: 408,
+    message: "Request Timeout",
+})
+```
+
+Defaults are `after_ms: 30_000`, `status: 408`, and
+`message: "Request Timeout"`. Dispatch is synchronous, so `App.serve` checks
+the elapsed time with `std.sys.Clock` after the handler returns and replaces an
+over-budget response with the configured status and message; the running
+handler itself cannot be interrupted. Queued log records are preserved and
+updated to the timeout status. `App.handle` and `App.dispatch` are pure and
+leave the policy on `response.pending_timeout`; tests can apply it with
+`redd.middleware.enforce_timeout(response, elapsed_ns)`.
 
 ## Writing middleware
 

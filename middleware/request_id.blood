@@ -1,0 +1,37 @@
+namespace redd.middleware
+
+/// Built-in request ID middleware that preserves or derives an ID per request.
+pub struct RequestID {
+    pub header: str = "X-Request-ID",
+    pub prefix: str = "redd-",
+}
+
+impl Middleware for RequestID {
+    /// Exposes the request ID to handlers and echoes the same ID on the response.
+    fn handle(request_id: RequestID, mut ctx: Context, next: Next) {
+        let header_name = request_id.header.clone()
+        let incoming = ctx.request.header(header_name)
+        let id = match incoming {
+            .Some(value) => {
+                if value.is_empty() {
+                    derive_request_id(ctx.request, request_id.prefix)
+                } else {
+                    value
+                }
+            }
+            .None => derive_request_id(ctx.request, request_id.prefix),
+        }
+        ctx.request.set_header(request_id.header, id)
+        next.call(mut ctx)
+        ctx.response.set_header(header_name, id)
+    }
+}
+
+/// Derives a deterministic request ID from the method, path, and query.
+fn derive_request_id(request: redd.http.Request, prefix: str) -> str {
+    let material = "${request.method.text()} ${request.path}?${request.query}"
+    let bytes = std.bytes.of_str(material)
+    let hash = std.hash.fnv1a(bytes.view_of())
+    let suffix = std.text.fmt_hex_u64(hash, 16u64)
+    "${prefix}${suffix}"
+}

@@ -1,21 +1,36 @@
 namespace redd.middleware
 
-/// The built-in request Logger middleware component, with text, info, and no color defaults.
+/// The built-in request Logger middleware, with text, info, no color, and no skipper defaults.
 @derive(Copy)
-pub struct Logger {
+pub struct Logger<S: Skipper + std.Storable = NoSkipper> {
     pub format: LoggerFormat = .Text,
     pub level: LoggerLevel = .Info,
     pub color: bool = false,
+    pub skipper: Option<S> = .None,
 }
 
-impl Middleware for Logger {
+impl<S: Skipper + std.Storable> Middleware for Logger<S> {
     /// Measures requests around inner dispatch and queues a log record on unwind.
-    fn handle(logger: Logger, mut ctx: Context, next: Next) {
+    fn handle(logger: Logger<S>, mut ctx: Context, next: Next) {
+        let skip = skipper_matches<S>(logger.skipper, ctx)
+        if skip {
+            next.call(mut ctx)
+            return
+        }
         // Logger is pure here; effects are deferred to the server's log flush.
         let method = ctx.request.method.text()
         let target = request_target(ctx.request)
         next.call(mut ctx)
         record_request(mut ctx.response, logger, move method, move target)
+    }
+}
+
+/// Returns whether the configured skipper asks to skip this request.
+fn skipper_matches<S: Skipper + std.Storable>(_skipper: Option<S>, ctx: Context) -> bool {
+    if _skipper is .Some(_) {
+        Skipper.should_skip<S>(ctx)
+    } else {
+        false
     }
 }
 
@@ -51,9 +66,9 @@ priv struct JsonLog {
 }
 
 /// Appends a log record after routing when the response meets the logger's level.
-fn record_request(
+fn record_request<S: Skipper + std.Storable>(
     mut response: redd.http.Response,
-    logger: Logger,
+    logger: Logger<S>,
     move method: str,
     move target: str,
 ) {

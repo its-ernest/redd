@@ -20,6 +20,23 @@ pub trait Middleware {
     fn handle(middleware: Self, mut ctx: Context, next: Next)
 }
 
+/// Decides whether a middleware should skip its work for one request.
+pub trait Skipper {
+    /// Returns true when the middleware should skip processing this context.
+    fn should_skip(ctx: Context) -> bool
+}
+
+/// Default skipper that never skips a request.
+@derive(Copy)
+pub struct NoSkipper {}
+
+impl Skipper for NoSkipper {
+    /// Always reports that the request should not be skipped.
+    fn should_skip(_ctx: Context) -> bool {
+        false
+    }
+}
+
 /// Erased storage for a boxed middleware component.
 @derive(Copy)
 pub struct MiddlewareEntry {

@@ -1,0 +1,199 @@
+namespace redd.builtin_middleware_tests
+
+/// Test handler that writes `ok`.
+fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ok")
+}
+
+/// Test handler that writes `healthy`.
+fn health_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("healthy")
+}
+
+/// Test handler that echoes the request ID header into the body.
+fn echo_id_handler(req: redd.http.Request, mut res: redd.http.Response) {
+    let id = req.header("X-Request-ID") ?? ""
+    res.text(id)
+}
+
+/// Test handler that echoes a custom trace ID header into the body.
+fn echo_trace_id_handler(req: redd.http.Request, mut res: redd.http.Response) {
+    let id = req.header("X-Trace-ID") ?? ""
+    res.text(id)
+}
+
+/// Test handler that overwrites Cache-Control before returning.
+fn cache_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.set_header("Cache-Control", "public, max-age=60")
+    res.text("cached")
+}
+
+/// Example skipper that skips health-check requests.
+@derive(Copy)
+struct HealthCheckSkipper {}
+
+impl redd.middleware.Skipper for HealthCheckSkipper {
+    /// Skips logging only when the request path is `/health`.
+    fn should_skip(ctx: redd.middleware.Context) -> bool {
+        ctx.request.path == "/health"
+    }
+}
+
+test "default logger skipper logs every path" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger {})
+    app.get("/", ok_handler)?
+    app.get("/health", health_handler)?
+
+    let health = app.dispatch(redd.http.Method.Get, "/health")
+    assert health.status == 200
+    assert health.body == "healthy"
+    assert health.pending_logs.len() == 1
+    assert health.pending_logs[0].target == "/health"
+}
+
+test "configured logger skipper suppresses logging but still routes" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger {
+        skipper: Option.Some(HealthCheckSkipper {}),
+    })
+    app.get("/", ok_handler)?
+    app.get("/health", health_handler)?
+
+    let health = app.dispatch(redd.http.Method.Get, "/health")
+    assert health.status == 200
+    assert health.body == "healthy"
+    assert health.pending_logs.len() == 0
+
+    let home = app.dispatch(redd.http.Method.Get, "/")
+    assert home.status == 200
+    assert home.body == "ok"
+    assert home.pending_logs.len() == 1
+    assert home.pending_logs[0].target == "/"
+}
+
+test "logger skipper also accepts explicit generic annotation" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger<HealthCheckSkipper> {
+        level: redd.middleware.LoggerLevel.Warn,
+        skipper: .Some(HealthCheckSkipper {}),
+    })
+    app.get("/", ok_handler)?
+    app.get("/health", health_handler)?
+
+    let health = app.dispatch(redd.http.Method.Get, "/health")
+    assert health.status == 200
+    assert health.pending_logs.len() == 0
+
+    let missing = app.dispatch(redd.http.Method.Get, "/missing")
+    assert missing.status == 404
+    assert missing.pending_logs.len() == 1
+    assert missing.pending_logs[0].level == redd.middleware.LoggerLevel.Warn
+}
+
+test "request id preserves incoming header for handler and response" {
+    let app = redd.App.new()
+    app.use(redd.middleware.RequestID {})
+    app.get("/", echo_id_handler)?
+
+    let request = redd.http.Request.get("/")
+    request.set_header("X-Request-ID", "client-123")
+    let res = app.handle(move request)
+    assert res.status == 200
+    assert res.body == "client-123"
+    assert res.header("X-Request-ID") == .Some("client-123")
+}
+
+test "request id derives deterministic ids and supports overrides" {
+    let app = redd.App.new()
+    app.use(redd.middleware.RequestID { header: "X-Trace-ID", prefix: "req-" })
+    app.get("/items", echo_trace_id_handler)?
+
+    let first = app.dispatch(redd.http.Method.Get, "/items?x=1")
+    let second = app.dispatch(redd.http.Method.Get, "/items?x=1")
+    let other = app.dispatch(redd.http.Method.Get, "/items?x=2")
+
+    assert first.status == 200
+    assert first.body.starts_with("req-")
+    assert first.body.len() > "req-".len()
+    assert first.body == second.body
+    assert first.body != other.body
+    assert first.header("X-Trace-ID") == .Some(first.body.clone())
+    assert first.header("X-Request-ID") == .None
+}
+
+test "no-cache sets defaults and supports custom values" {
+    let app = redd.App.new()
+    app.use(redd.middleware.NoCache {})
+    app.get("/", cache_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 200
+    assert res.body == "cached"
+    assert res.header("Cache-Control") == .Some("no-store, no-cache, must-revalidate, max-age=0")
+    assert res.header("Pragma") == .Some("no-cache")
+    assert res.header("Expires") == .Some("0")
+
+    let custom = redd.App.new()
+    custom.use(redd.middleware.NoCache {
+        cache_control: "no-cache",
+        pragma: "no-store",
+        expires: "-1",
+    })
+    custom.get("/", ok_handler)?
+    let custom_res = custom.dispatch(redd.http.Method.Get, "/")
+    assert custom_res.header("Cache-Control") == .Some("no-cache")
+    assert custom_res.header("Pragma") == .Some("no-store")
+    assert custom_res.header("Expires") == .Some("-1")
+}
+
+test "timeout middleware records policy while routing" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Timeout {
+        after_ms: 50,
+        status: 504,
+        message: "too slow",
+    })
+    app.get("/", ok_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 200
+    assert res.body == "ok"
+    let policy = res.pending_timeout ?? redd.middleware.TimeoutPolicy {
+        after_ms: 0,
+        status: 0,
+        message: "",
+    }
+    assert policy.after_ms == 50
+    assert policy.status == 504
+    assert policy.message == "too slow"
+}
+
+test "enforce timeout keeps in-budget responses and replaces slow ones" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger {})
+    app.use(redd.middleware.Timeout { after_ms: 50 })
+    app.get("/", ok_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    let exactly = redd.middleware.enforce_timeout(res, 50_000_000u64)
+    assert exactly.status == 200
+    assert exactly.body == "ok"
+
+    let slow = app.dispatch(redd.http.Method.Get, "/")
+    let timed_out = redd.middleware.enforce_timeout(move slow, 50_000_001u64)
+    assert timed_out.status == 408
+    assert timed_out.body == "Request Timeout"
+    assert timed_out.pending_logs.len() == 1
+    assert timed_out.pending_logs[0].status == 408
+    assert timed_out.pending_logs[0].level == redd.middleware.LoggerLevel.Warn
+}
+
+test "enforce timeout leaves responses without a policy untouched" {
+    let response = redd.http.Response.new()
+    response.status(201)
+    response.text("plain")
+    let res = redd.middleware.enforce_timeout(move response, 999_999_999u64)
+    assert res.status == 201
+    assert res.body == "plain"
+}

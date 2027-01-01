@@ -134,8 +134,10 @@ pub layer ServerConn(move app: redd.App): http.ConnHandler needs { std.sys.Clock
         }
         let is_head = req.head.method is http.Method.Head
         let response = app.handle(move request)
-        let logs = response.pending_logs.clone()
         let finished = std.sys.Clock.now()
+        let elapsed_ns = if finished > started { finished - started } else { 0u64 }
+        let response = redd.middleware.enforce_timeout(move response, elapsed_ns)
+        let logs = response.pending_logs.clone()
         let mode: http.BodyMode = if is_head { http.BodyMode.HeadOnly } else { http.BodyMode.Full }
         http.write_response(mut tx, response_to_http(move response), date, close, mode)
         // Logger is pure during dispatch, so the serving layer flushes its records here.

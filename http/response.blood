@@ -10,6 +10,8 @@ pub struct Response {
     pub pending_html: Option<str> = .None,
     /// Log records queued by middleware for the server to write.
     pub pending_logs: Vec<redd.middleware.LogRecord> = [],
+    /// Timeout policy recorded by Timeout middleware for server enforcement.
+    pub pending_timeout: Option<redd.middleware.TimeoutPolicy> = .None,
 }
 
 /// Creates an empty 200 response with no headers or body.

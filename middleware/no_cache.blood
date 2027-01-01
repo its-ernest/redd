@@ -1,0 +1,18 @@
+namespace redd.middleware
+
+/// Built-in middleware that marks responses as non-cacheable.
+pub struct NoCache {
+    pub cache_control: str = "no-store, no-cache, must-revalidate, max-age=0",
+    pub pragma: str = "no-cache",
+    pub expires: str = "0",
+}
+
+impl Middleware for NoCache {
+    /// Adds cache-prevention headers to every response after inner dispatch.
+    fn handle(no_cache: NoCache, mut ctx: Context, next: Next) {
+        next.call(mut ctx)
+        ctx.response.set_header("Cache-Control", no_cache.cache_control)
+        ctx.response.set_header("Pragma", no_cache.pragma)
+        ctx.response.set_header("Expires", no_cache.expires)
+    }
+}

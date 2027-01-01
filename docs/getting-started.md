@@ -112,16 +112,19 @@ Unknown paths return `404 Not Found`. Known paths with the wrong method return
 ## Middleware
 
 Add middleware with `app.use(...)`; earlier middleware wraps later middleware.
-`Logger` is built in:
+Built-ins include `Logger`, `RequestID`, `NoCache`, and `Timeout`:
 
 ```rust
 app.use(redd.middleware.Logger {})
+app.use(redd.middleware.RequestID {})
+app.use(redd.middleware.NoCache {})
 ```
 
 Custom middleware is any `std.Storable` value implementing
 `redd.middleware.Middleware`; pass an instance directly to `app.use(...)`.
 Configuration lives in its own fields, and no constructor or config struct is
-required. See [Middleware](middleware.md) for logger configuration and writing
-custom middleware.
+required. `Logger` accepts a `skipper` implementing `redd.middleware.Skipper`.
+See [Middleware](middleware.md) for built-in configuration and writing custom
+middleware.
 
 Next: [Routing](routing.md).
