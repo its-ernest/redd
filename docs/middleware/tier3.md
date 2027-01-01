@@ -91,5 +91,21 @@ and malformed or overflowing values are rejected with `400` and
 `Invalid Content-Length`. redd requests do not expose a body field yet, so the
 middleware enforces the declared length rather than counting streamed bytes.
 
+## Erroring
+
+- `CORS` never returns an error status. Disallowed normal requests receive no
+  CORS headers, and disallowed preflights return an empty `204` without
+  `Access-Control-Allow-*` headers so the browser blocks the request.
+- `SecureHeaders` never rejects requests; it only writes response headers.
+- `BodyLimit` short-circuits without calling the handler:
+  - `Content-Length` greater than `max_bytes` returns the configured `status`
+    and `message` (defaults `413` and `Payload Too Large`).
+  - A malformed or overflowing `Content-Length` returns `400` with
+    `Invalid Content-Length`.
+  - A missing `Content-Length` is allowed.
+
+Rejections are plain HTTP responses, not Blood failures, so outer middleware
+such as `Logger` still runs and records the rejection status.
+
 Previous: [Tier 2: Skippers and timeouts](tier2.md).  
 Back to [Middleware](../middleware.md).

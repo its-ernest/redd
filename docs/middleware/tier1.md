@@ -93,5 +93,12 @@ Defaults are:
 - `pragma: "no-cache"` on `Pragma`
 - `expires: "0"` on `Expires`
 
+## Erroring
+
+`Logger`, `RequestID`, and `NoCache` never reject requests and never
+short-circuit the stack. They run around inner dispatch and continue routing,
+including router `404` and `405` responses. `Logger` records those responses at
+`.Warn` because they are `4xx` statuses.
+
 Previous: [Middleware](../middleware.md).  
 Next: [Tier 2: Skippers and timeouts](tier2.md).

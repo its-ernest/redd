@@ -60,5 +60,14 @@ updated to the timeout status. `App.handle` and `App.dispatch` are pure and
 leave the policy on `response.pending_timeout`; tests can apply it with
 `redd.middleware.enforce_timeout(response, elapsed_ns)`.
 
+## Erroring
+
+`Skipper` never errors; it only controls whether `Logger` omits a record.
+`Timeout` reports an over-budget request as a response: `App.serve` replaces it
+with the configured `status` and `message` (defaults `408` and
+`Request Timeout`). The handler cannot be interrupted while it is running, and
+pure `App.handle`/`App.dispatch` calls do not apply the timeout, leaving
+`pending_timeout` for tests or the server layer.
+
 Previous: [Tier 1: Request handling built-ins](tier1.md).  
 Next: [Tier 3: Security and limits built-ins](tier3.md).

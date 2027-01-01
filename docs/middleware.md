@@ -4,6 +4,7 @@
 - [Tier 2: Skippers and timeouts](middleware/tier2.md)
 - [Tier 3: Security and limits built-ins](middleware/tier3.md)
 - [Writing custom middleware](#writing-middleware)
+- [Erroring](#erroring)
 - [Testing middleware](#testing-middleware)
 
 Middleware wraps route dispatch in an onion model. Register middleware with
@@ -114,6 +115,24 @@ impl redd.middleware.Middleware for Deny {
 
 app.use(Deny {})
 ```
+
+## Erroring
+
+Middleware `handle` methods have no `fails` clause. To reject a request,
+middleware sets the status and body on `ctx.response` and returns without
+calling `next.call(mut ctx)`, which short-circuits inner middleware and the
+route handler. The resulting response still unwinds through outer middleware,
+so outer `Logger` records its final status and level.
+
+Built-in rejections are HTTP responses rather than Blood failures:
+
+- `BodyLimit` returns `413` for an oversized `Content-Length` and `400` for a
+  malformed or overflowing value.
+- `Timeout` returns its configured status (default `408`) after `App.serve`
+  detects an over-budget response.
+- `CORS` answers disallowed preflights with `204` and no
+  `Access-Control-Allow-*` headers instead of returning an error status.
+- `Logger`, `RequestID`, `NoCache`, and `SecureHeaders` never reject requests.
 
 ## Testing middleware
 
