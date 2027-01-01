@@ -1,0 +1,195 @@
+namespace redd.hardening_middleware_tests
+
+/// Test handler that writes `ok`.
+fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ok")
+}
+
+/// Test handler that marks that it ran with a `ran` body.
+fn ran_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ran")
+}
+
+/// Test handler that sets its own Vary and frame headers.
+fn header_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.set_header("Vary", "Accept-Encoding")
+    res.set_header("X-Frame-Options", "SAMEORIGIN")
+    res.text("ok")
+}
+
+/// Returns whether a response has no CORS headers.
+fn has_no_cors(res: redd.http.Response) -> bool {
+    res.header("Access-Control-Allow-Origin") is .None
+        && res.header("Access-Control-Allow-Credentials") is .None
+        && res.header("Access-Control-Allow-Methods") is .None
+}
+
+test "cors wildcard adds allow-origin only for requests with Origin" {
+    let app = redd.App.new()
+    app.use(redd.middleware.CORS {})
+    app.get("/", ok_handler)?
+
+    let plain = app.dispatch(redd.http.Method.Get, "/")
+    assert has_no_cors(plain)
+
+    let request = redd.http.Request.get("/")
+    request.set_header("Origin", "https://example.test")
+    let res = app.handle(move request)
+    assert res.status == 200
+    assert res.body == "ok"
+    assert res.header("Access-Control-Allow-Origin") == .Some("*")
+    assert res.header("Access-Control-Allow-Credentials") == .None
+    assert res.header("Vary") == .None
+}
+
+test "cors explicit origin reflects matches and rejects other origins" {
+    let app = redd.App.new()
+    app.use(redd.middleware.CORS {
+        allow_origin: "https://app.test",
+        expose_headers: "X-Total-Count",
+    })
+    app.get("/", header_handler)?
+
+    let allowed = redd.http.Request.get("/")
+    allowed.set_header("Origin", "https://app.test")
+    let res = app.handle(move allowed)
+    assert res.header("Access-Control-Allow-Origin") == .Some("https://app.test")
+    assert res.header("Access-Control-Expose-Headers") == .Some("X-Total-Count")
+    assert res.header("Vary") == .Some("Accept-Encoding, Origin")
+
+    let denied = redd.http.Request.get("/")
+    denied.set_header("Origin", "https://other.test")
+    let blocked = app.handle(move denied)
+    assert blocked.status == 200
+    assert has_no_cors(blocked)
+    assert blocked.header("Vary") == .Some("Accept-Encoding, Origin")
+}
+
+test "cors credentials reflect wildcard origins with vary" {
+    let app = redd.App.new()
+    app.use(redd.middleware.CORS {
+        allow_credentials: true,
+        allow_origin: "*",
+    })
+    app.get("/", ok_handler)?
+
+    let request = redd.http.Request.get("/")
+    request.set_header("Origin", "https://client.test")
+    let res = app.handle(move request)
+    assert res.header("Access-Control-Allow-Origin") == .Some("https://client.test")
+    assert res.header("Access-Control-Allow-Credentials") == .Some("true")
+    assert res.header("Vary") == .Some("Origin")
+}
+
+test "cors answers preflight with 204 and configured methods" {
+    let app = redd.App.new()
+    app.use(redd.middleware.CORS {
+        allow_origin: "https://app.test",
+        allow_methods: "GET, POST",
+        allow_headers: "Content-Type, X-Token",
+        max_age_seconds: 600,
+    })
+    app.get("/", ran_handler)?
+
+    let request = redd.http.Request.new(redd.http.Method.Options, "/")
+    request.set_header("Origin", "https://app.test")
+    request.set_header("Access-Control-Request-Method", "POST")
+    let res = app.handle(move request)
+    assert res.status == 204
+    assert res.body == ""
+    assert res.header("Access-Control-Allow-Origin") == .Some("https://app.test")
+    assert res.header("Access-Control-Allow-Methods") == .Some("GET, POST")
+    assert res.header("Access-Control-Allow-Headers") == .Some("Content-Type, X-Token")
+    assert res.header("Access-Control-Max-Age") == .Some("600")
+    assert res.header("Vary") == .Some("Origin")
+}
+
+test "cors preflight from disallowed origin returns 204 without cors headers" {
+    let app = redd.App.new()
+    app.use(redd.middleware.CORS { allow_origin: "https://app.test" })
+    app.get("/", ran_handler)?
+
+    let request = redd.http.Request.new(redd.http.Method.Options, "/")
+    request.set_header("Origin", "https://other.test")
+    request.set_header("Access-Control-Request-Method", "POST")
+    let res = app.handle(move request)
+    assert res.status == 204
+    assert res.body == ""
+    assert has_no_cors(res)
+}
+
+test "secure headers apply defaults and replace handler values" {
+    let app = redd.App.new()
+    app.use(redd.middleware.SecureHeaders {})
+    app.get("/", header_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 200
+    assert res.header("Content-Security-Policy") == .Some("default-src 'self'")
+    assert res.header("X-Content-Type-Options") == .Some("nosniff")
+    assert res.header("X-Frame-Options") == .Some("DENY")
+    assert res.header("Referrer-Policy") == .Some("no-referrer")
+    assert res.header("Permissions-Policy") == .Some("geolocation=(), microphone=(), camera=()")
+    assert res.header("Strict-Transport-Security") == .Some("max-age=31536000; includeSubDomains")
+    assert res.header("Cross-Origin-Opener-Policy") == .Some("same-origin")
+}
+
+test "secure headers support custom values and empty fields skip headers" {
+    let app = redd.App.new()
+    app.use(redd.middleware.SecureHeaders {
+        content_security_policy: "default-src 'none'",
+        x_frame_options: "SAMEORIGIN",
+        strict_transport_security: "",
+    })
+    app.get("/", ok_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.header("Content-Security-Policy") == .Some("default-src 'none'")
+    assert res.header("X-Frame-Options") == .Some("SAMEORIGIN")
+    assert res.header("Strict-Transport-Security") == .None
+}
+
+test "body limit allows requests up to max_bytes" {
+    let app = redd.App.new()
+    app.use(redd.middleware.BodyLimit { max_bytes: 64 })
+    app.post("/", ok_handler)?
+
+    let missing = app.dispatch(redd.http.Method.Post, "/")
+    assert missing.status == 200
+    assert missing.body == "ok"
+
+    let exact = redd.http.Request.post("/")
+    exact.set_header("Content-Length", "64")
+    let exact_res = app.handle(move exact)
+    assert exact_res.status == 200
+    assert exact_res.body == "ok"
+}
+
+test "body limit rejects oversized and malformed content-length" {
+    let app = redd.App.new()
+    app.use(redd.middleware.BodyLimit {
+        max_bytes: 64,
+        status: 413,
+        message: "too big",
+    })
+    app.post("/", ran_handler)?
+
+    let oversized = redd.http.Request.post("/")
+    oversized.set_header("Content-Length", "65")
+    let rejected = app.handle(move oversized)
+    assert rejected.status == 413
+    assert rejected.body == "too big"
+    assert rejected.header("Content-Type") == .Some("text/plain; charset=utf-8")
+
+    let malformed = redd.http.Request.post("/")
+    malformed.set_header("Content-Length", "12x")
+    let invalid = app.handle(move malformed)
+    assert invalid.status == 400
+    assert invalid.body == "Invalid Content-Length"
+
+    let overflow = redd.http.Request.post("/")
+    overflow.set_header("Content-Length", "999999999999999999999999999999")
+    let too_large = app.handle(move overflow)
+    assert too_large.status == 400
+    assert too_large.body == "Invalid Content-Length"
+}

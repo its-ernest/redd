@@ -112,7 +112,8 @@ Unknown paths return `404 Not Found`. Known paths with the wrong method return
 ## Middleware
 
 Add middleware with `app.use(...)`; earlier middleware wraps later middleware.
-Built-ins include `Logger`, `RequestID`, `NoCache`, and `Timeout`:
+Built-ins include `Logger`, `RequestID`, `NoCache`, `Timeout`, `CORS`,
+`SecureHeaders`, and `BodyLimit`:
 
 ```rust
 app.use(redd.middleware.Logger {})

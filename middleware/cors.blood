@@ -1,0 +1,111 @@
+namespace redd.middleware
+
+/// Built-in CORS middleware for simple requests and preflight `OPTIONS` requests.
+pub struct CORS {
+    pub allow_origin: str = "*",
+    pub allow_methods: str = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+    pub allow_headers: str = "Content-Type, Authorization",
+    pub expose_headers: str = "",
+    pub allow_credentials: bool = false,
+    pub max_age_seconds: u64 = 86_400,
+}
+
+impl Middleware for CORS {
+    /// Answers preflight requests and adds CORS headers to normal responses.
+    fn handle(cors: CORS, mut ctx: Context, next: Next) {
+        if is_preflight(ctx.request) {
+            ctx.response.empty(204)
+            apply_cors_headers(mut ctx.response, ctx.request, cors, true)
+            return
+        }
+        next.call(mut ctx)
+        apply_cors_headers(mut ctx.response, ctx.request, cors, false)
+    }
+}
+
+/// Returns whether the request is a CORS preflight `OPTIONS` request.
+fn is_preflight(request: redd.http.Request) -> bool {
+    if !(request.method is redd.http.Method.Options) {
+        return false
+    }
+    if request.header("Origin") is .None {
+        return false
+    }
+    request.header("Access-Control-Request-Method") is .Some(_)
+}
+
+/// Adds the configured CORS headers when the request origin is allowed.
+fn apply_cors_headers(
+    mut response: redd.http.Response,
+    request: redd.http.Request,
+    cors: CORS,
+    preflight: bool,
+) {
+    let origin = request.header("Origin") ?? ""
+    if origin.is_empty() {
+        return
+    }
+    // Explicit allowlists and reflected credentialed wildcards vary by Origin.
+    if cors.allow_origin != "*" || cors.allow_credentials {
+        ensure_vary_origin(mut response)
+    }
+    let allowed_origin = match allowed_origin(origin, cors) {
+        .Some(value) => value,
+        .None => return,
+    }
+    response.set_header("Access-Control-Allow-Origin", allowed_origin)
+    if cors.allow_credentials {
+        response.set_header("Access-Control-Allow-Credentials", "true")
+    }
+    if !preflight && !cors.expose_headers.is_empty() {
+        response.set_header("Access-Control-Expose-Headers", cors.expose_headers)
+    }
+    if preflight {
+        if !cors.allow_methods.is_empty() {
+            response.set_header("Access-Control-Allow-Methods", cors.allow_methods)
+        }
+        if !cors.allow_headers.is_empty() {
+            response.set_header("Access-Control-Allow-Headers", cors.allow_headers)
+        }
+        response.set_header("Access-Control-Max-Age", "${cors.max_age_seconds}")
+    }
+}
+
+/// Resolves the allow-origin header value and updates `Vary` when needed.
+fn allowed_origin(origin: str, cors: CORS) -> Option<str> {
+    if cors.allow_origin == "*" {
+        if cors.allow_credentials {
+            .Some(origin.clone())
+        } else {
+            .Some("*")
+        }
+    } else if origin == cors.allow_origin {
+        .Some(cors.allow_origin.clone())
+    } else {
+        .None
+    }
+}
+
+/// Ensures `Vary: Origin` is present without discarding other Vary tokens.
+fn ensure_vary_origin(mut response: redd.http.Response) {
+    match response.header("Vary") {
+        .Some(current) => {
+            if current == "*" || vary_has_origin(current) {
+                return
+            }
+            response.set_header("Vary", "${current}, Origin")
+        }
+        .None => response.set_header("Vary", "Origin"),
+    }
+}
+
+/// Returns whether a Vary header already names Origin.
+fn vary_has_origin(vary: str) -> bool {
+    for token in std.text.split(vary, ",") {
+        let trimmed = token.trim()
+        if std.bytes.eq_ignore_ascii_case(trimmed, 0, trimmed.len(), "Origin") {
+            return true
+        }
+    }
+    false
+}

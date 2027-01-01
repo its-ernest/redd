@@ -2,6 +2,7 @@
 
 - [Tier 1: Request handling built-ins](middleware/tier1.md)
 - [Tier 2: Skippers and timeouts](middleware/tier2.md)
+- [Tier 3: Security and limits built-ins](middleware/tier3.md)
 - [Writing custom middleware](#writing-middleware)
 - [Testing middleware](#testing-middleware)
 
@@ -40,6 +41,8 @@ Built-in middleware documentation:
   `RequestID`, and `NoCache`.
 - [Tier 2: Skippers and timeouts](middleware/tier2.md) covers `Skipper` and
   `Timeout`.
+- [Tier 3: Security and limits built-ins](middleware/tier3.md) covers `CORS`,
+  `SecureHeaders`, and `BodyLimit`.
 
 ## Writing middleware
 

@@ -1,7 +1,8 @@
 # Tier 2: Skippers and timeouts
 
 [Back to Middleware](../middleware.md) ·
-[Previous: Tier 1: Request handling built-ins](tier1.md)
+[Previous: Tier 1: Request handling built-ins](tier1.md) ·
+[Next: Tier 3: Security and limits built-ins](tier3.md)
 
 These built-ins cover skipping middleware work and enforcing timeout policies.
 
@@ -60,4 +61,4 @@ leave the policy on `response.pending_timeout`; tests can apply it with
 `redd.middleware.enforce_timeout(response, elapsed_ns)`.
 
 Previous: [Tier 1: Request handling built-ins](tier1.md).  
-Back to [Middleware](../middleware.md).
+Next: [Tier 3: Security and limits built-ins](tier3.md).

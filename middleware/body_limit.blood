@@ -1,0 +1,45 @@
+namespace redd.middleware
+
+/// Built-in middleware that rejects requests with an oversized Content-Length.
+pub struct BodyLimit {
+    pub max_bytes: u64 = 1_048_576,
+    pub status: u16 = 413,
+    pub message: str = "Payload Too Large",
+}
+
+impl Middleware for BodyLimit {
+    /// Checks the declared request body length before continuing inward.
+    fn handle(limit: BodyLimit, mut ctx: Context, next: Next) {
+        if ctx.request.header("Content-Length") is .Some(value) {
+            match parse_content_length(value) {
+                .Some(bytes) => {
+                    if bytes > limit.max_bytes {
+                        ctx.response.status(limit.status)
+                        ctx.response.text(limit.message)
+                        return
+                    }
+                }
+                .None => {
+                    ctx.response.status(400)
+                    ctx.response.text("Invalid Content-Length")
+                    return
+                }
+            }
+        }
+        next.call(mut ctx)
+    }
+}
+
+/// Parses a decimal Content-Length value, returning `None` when malformed.
+fn parse_content_length(value: str) -> Option<u64> {
+    let trimmed = value.trim()
+    if trimmed.is_empty() {
+        return .None
+    }
+    try {
+        .Some(std.num.parse_u64(trimmed)?)
+    } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+}

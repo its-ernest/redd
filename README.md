@@ -53,10 +53,10 @@ paths with `404` and wrong methods with `405` plus an `Allow` header.
 
 Middleware uses an onion model with a single `app.use(...)` call accepting any
 `std.Storable` value implementing `redd.middleware.Middleware`. Built-ins include
-`Logger` (with optional `Skipper` support), `RequestID`, `NoCache`, and
-`Timeout`; `Logger` queues request logs that `App.serve` writes to stdout.
-Custom middleware configuration lives in its own fields; no `.new()` constructor
-or config struct is required.
+`Logger` (with optional `Skipper` support), `RequestID`, `NoCache`, `Timeout`,
+`CORS`, `SecureHeaders`, and `BodyLimit`; `Logger` queues request logs that
+`App.serve` writes to stdout. Custom middleware configuration lives in its own
+fields; no `.new()` constructor or config struct is required.
 
 Run the complete server example from the repository root, then try it:
 

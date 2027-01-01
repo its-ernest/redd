@@ -1,0 +1,45 @@
+namespace redd.middleware
+
+/// Built-in middleware that applies common security response headers.
+pub struct SecureHeaders {
+    pub content_security_policy: str = "default-src 'self'",
+    pub x_content_type_options: str = "nosniff",
+    pub x_frame_options: str = "DENY",
+    pub referrer_policy: str = "no-referrer",
+    pub permissions_policy: str = "geolocation=(), microphone=(), camera=()",
+    pub strict_transport_security: str = "max-age=31536000; includeSubDomains",
+    pub cross_origin_opener_policy: str = "same-origin",
+}
+
+impl Middleware for SecureHeaders {
+    /// Applies configured security headers after inner dispatch completes.
+    fn handle(headers: SecureHeaders, mut ctx: Context, next: Next) {
+        next.call(mut ctx)
+        set_if_present(
+            mut ctx.response,
+            "Content-Security-Policy",
+            headers.content_security_policy,
+        )
+        set_if_present(mut ctx.response, "X-Content-Type-Options", headers.x_content_type_options)
+        set_if_present(mut ctx.response, "X-Frame-Options", headers.x_frame_options)
+        set_if_present(mut ctx.response, "Referrer-Policy", headers.referrer_policy)
+        set_if_present(mut ctx.response, "Permissions-Policy", headers.permissions_policy)
+        set_if_present(
+            mut ctx.response,
+            "Strict-Transport-Security",
+            headers.strict_transport_security,
+        )
+        set_if_present(
+            mut ctx.response,
+            "Cross-Origin-Opener-Policy",
+            headers.cross_origin_opener_policy,
+        )
+    }
+}
+
+/// Sets a response header unless the configured value is empty.
+fn set_if_present(mut response: redd.http.Response, name: str, value: str) {
+    if !value.is_empty() {
+        response.set_header(name, value)
+    }
+}
