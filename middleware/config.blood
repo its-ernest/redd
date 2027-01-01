@@ -16,14 +16,6 @@ pub enum LoggerLevel {
     Error,
 }
 
-/// Configuration for `redd.middleware.Logger.new`, with text, info, and no color defaults.
-@derive(Copy, Eq, Show)
-pub struct LoggerConfig {
-    pub format: LoggerFormat = .Text,
-    pub level: LoggerLevel = .Info,
-    pub color: bool = false,
-}
-
 /// Returns the numeric order of a log level, lower values being more verbose.
 pub fn LoggerLevel.severity(level: LoggerLevel) -> u8 {
     match level {

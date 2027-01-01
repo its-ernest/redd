@@ -86,6 +86,9 @@ pub fn App.serve(move app: App, config: ServeConfig) needs { std.sys.Net, std.sy
     defer std.sys.Net.close_quiet(move listener)
     // Print only after the listener binds successfully so startup failures stay quiet.
     write_serve_message(config)?
+    // Copy the erased entries so boxed middleware state is released after serving exits.
+    let entries = app.middlewares.clone()
+    defer redd.middleware.dispose_all(move entries)
     // Provide the effectful connection handler so middleware can emit logs in serve.
     provide { redd.server.ServerConn(move app) } {
         run_server(listener)?

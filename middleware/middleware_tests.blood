@@ -28,37 +28,61 @@ fn trace_handler(_req: redd.http.Request, mut res: redd.http.Response) {
     res.text("ok")
 }
 
-/// Outer custom middleware that tags before and after the inner stack.
-fn mw_outer(mut ctx: Context, next: Next) {
-    append_trace(mut ctx.response, "o>")
-    next.call(mut ctx)
-    append_trace(mut ctx.response, "<o")
+/// Outer middleware component that tags before and after the inner stack.
+@derive(Copy)
+struct Outer {}
+
+impl Middleware for Outer {
+    /// Wraps the inner stack with `o>` and `<o` trace markers.
+    fn handle(_middleware: Outer, mut ctx: Context, next: Next) {
+        append_trace(mut ctx.response, "o>")
+        next.call(mut ctx)
+        append_trace(mut ctx.response, "<o")
+    }
 }
 
-/// Inner custom middleware that tags before and after the handler.
-fn mw_inner(mut ctx: Context, next: Next) {
-    append_trace(mut ctx.response, "i>")
-    next.call(mut ctx)
-    append_trace(mut ctx.response, "<i")
+/// Inner middleware component that tags before and after the handler.
+@derive(Copy)
+struct Inner {}
+
+impl Middleware for Inner {
+    /// Wraps the handler with `i>` and `<i` trace markers.
+    fn handle(_middleware: Inner, mut ctx: Context, next: Next) {
+        append_trace(mut ctx.response, "i>")
+        next.call(mut ctx)
+        append_trace(mut ctx.response, "<i")
+    }
 }
 
-/// Custom middleware that short-circuits with a 403 response.
-fn mw_deny(mut ctx: Context, _next: Next) {
-    ctx.response.status(403)
-    ctx.response.text("denied")
+/// Middleware component that short-circuits with a 403 response.
+@derive(Copy)
+struct Deny {}
+
+impl Middleware for Deny {
+    /// Writes a denied response without continuing inward.
+    fn handle(_middleware: Deny, mut ctx: Context, _next: Next) {
+        ctx.response.status(403)
+        ctx.response.text("denied")
+    }
 }
 
-/// Custom middleware that rewrites the request path before routing.
-fn mw_rewrite(mut ctx: Context, next: Next) {
-    ctx.request.path = "/rewritten"
-    next.call(mut ctx)
+/// Middleware component that rewrites the request path before routing.
+@derive(Copy)
+struct Rewrite {}
+
+impl Middleware for Rewrite {
+    /// Rewrites the request path and continues inward.
+    fn handle(_middleware: Rewrite, mut ctx: Context, next: Next) {
+        ctx.request.path = "/rewritten"
+        next.call(mut ctx)
+    }
 }
 
 test "logger config defaults and status levels" {
-    let config = LoggerConfig {}
-    assert config.format == LoggerFormat.Text
-    assert config.level == LoggerLevel.Info
-    assert !config.color
+    let logger = Logger {}
+    assert logger.format == LoggerFormat.Text
+    assert logger.level == LoggerLevel.Info
+    assert !logger.color
 
     assert LoggerLevel.Debug.severity() == 0u8
     assert LoggerLevel.Info.severity() == 1u8
@@ -75,7 +99,7 @@ test "logger config defaults and status levels" {
 
 test "logger queues records for handled, missing, and failed requests" {
     let app = redd.App.new()
-    app.use(Logger.new())
+    app.use(Logger {})
     app.get("/", test_ok)?
     app.get("/fail", test_500)?
     assert app.middleware_count() == 1
@@ -112,7 +136,7 @@ test "logger queues records for handled, missing, and failed requests" {
 
 test "logger level config suppresses lower-severity records" {
     let warn_app = redd.App.new()
-    warn_app.use(Logger.new(LoggerConfig { level: LoggerLevel.Warn }))
+    warn_app.use(Logger { level: LoggerLevel.Warn })
     warn_app.get("/", test_ok)?
     warn_app.get("/fail", test_500)?
 
@@ -126,7 +150,7 @@ test "logger level config suppresses lower-severity records" {
     assert failed.pending_logs[0].level == LoggerLevel.Error
 
     let error_app = redd.App.new()
-    error_app.use(Logger.new(LoggerConfig { level: LoggerLevel.Error }))
+    error_app.use(Logger { level: LoggerLevel.Error })
     error_app.get("/", test_ok)?
     error_app.get("/fail", test_500)?
 
@@ -182,9 +206,9 @@ test "emit_logs formats JSON and ignores color" {
 
 test "middlewares run onion order around the handler" {
     let app = redd.App.new()
-    app.use(Logger.new())
-    app.use(Custom.new(mw_outer))
-    app.use(Custom.new(mw_inner))
+    app.use(Logger {})
+    app.use(Outer {})
+    app.use(Inner {})
     app.get("/", trace_handler)?
     assert app.middleware_count() == 3
 
@@ -196,10 +220,10 @@ test "middlewares run onion order around the handler" {
     assert res.pending_logs[0].target == "/"
 }
 
-test "custom middleware can short-circuit and still be logged" {
+test "middleware can short-circuit and still be logged" {
     let app = redd.App.new()
-    app.use(Logger.new())
-    app.use(Custom.new(mw_deny))
+    app.use(Logger {})
+    app.use(Deny {})
     app.get("/", test_ok)?
 
     let res = app.dispatch(redd.http.Method.Get, "/")
@@ -210,9 +234,9 @@ test "custom middleware can short-circuit and still be logged" {
     assert res.pending_logs[0].status == 403
 }
 
-test "custom middleware can rewrite requests before routing" {
+test "middleware can rewrite requests before routing" {
     let app = redd.App.new()
-    app.use(Custom.new(mw_rewrite))
+    app.use(Rewrite {})
     app.get("/rewritten", test_rewritten)?
 
     let res = app.dispatch(redd.http.Method.Get, "/original")
@@ -222,7 +246,7 @@ test "custom middleware can rewrite requests before routing" {
 
 test "server conn writes responses and drains pending logs" {
     let app = redd.App.new()
-    app.use(Logger.new(LoggerConfig { format: LoggerFormat.JSON, level: LoggerLevel.Info, color: false }))
+    app.use(Logger { format: LoggerFormat.JSON, level: LoggerLevel.Info, color: false })
     app.get("/", test_ok)?
     let raw = b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"
     let head = http.parse_head(raw, raw.len)?

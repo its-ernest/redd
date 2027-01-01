@@ -1,12 +1,32 @@
 namespace redd.middleware
 
-/// Factory namespace for the built-in request Logger middleware.
+/// The built-in request Logger middleware component, with text, info, and no color defaults.
 @derive(Copy)
-pub struct Logger {}
+pub struct Logger {
+    pub format: LoggerFormat = .Text,
+    pub level: LoggerLevel = .Info,
+    pub color: bool = false,
+}
 
-/// Builds a Logger middleware with the given configuration.
-pub fn Logger.new(config: LoggerConfig = LoggerConfig {}) -> Middleware {
-    Middleware { kind: MiddlewareKind.Logger { config: config } }
+impl Middleware for Logger {
+    /// Measures requests around inner dispatch and queues a log record on unwind.
+    fn handle(logger: Logger, mut ctx: Context, next: Next) {
+        // Logger is pure here; effects are deferred to the server's log flush.
+        let method = ctx.request.method.text()
+        let target = request_target(ctx.request)
+        next.call(mut ctx)
+        record_request(mut ctx.response, logger, move method, move target)
+    }
+}
+
+/// Builds a target string from the path and optional query.
+fn request_target(request: redd.http.Request) -> str {
+    let target = request.path.clone()
+    if !request.query.is_empty() {
+        target.push("?")
+        target.push(request.query)
+    }
+    target
 }
 
 /// A request log record queued by Logger middleware for the server to emit.
@@ -30,21 +50,21 @@ priv struct JsonLog {
     duration_us: u64,
 }
 
-/// Appends a log record after routing when the response meets the configured level.
+/// Appends a log record after routing when the response meets the logger's level.
 fn record_request(
     mut response: redd.http.Response,
-    config: LoggerConfig,
+    logger: Logger,
     move method: str,
     move target: str,
 ) {
     let level = LoggerLevel.for_status(response.status)
     // Filter before queuing so the server does no work for suppressed requests.
-    if level.severity() < config.level.severity() {
+    if level.severity() < logger.level.severity() {
         return
     }
     response.pending_logs.push(LogRecord {
-        format: config.format,
-        color: config.color,
+        format: logger.format,
+        color: logger.color,
         level: level,
         method: method,
         target: target,

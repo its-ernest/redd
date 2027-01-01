@@ -1,0 +1,180 @@
+namespace redd.custom_middleware_tests
+
+/// Example middleware with defaults stored directly on the component.
+pub struct Auth {
+    pub header: str = "X-Auth",
+    pub token: str = "secret",
+}
+
+impl redd.middleware.Middleware for Auth {
+    /// Rejects requests without the configured token, otherwise continues inward.
+    fn handle(auth: Auth, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        let supplied = ctx.request.header(auth.header) ?? ""
+        if supplied != auth.token {
+            ctx.response.status(401)
+            ctx.response.text("unauthorized")
+            return
+        }
+        next.call(mut ctx)
+    }
+}
+
+/// Example middleware carrying owned fields without a separate config struct.
+pub struct Tag {
+    pub name: str = "tag",
+    pub marks: Vec<str> = [],
+}
+
+impl redd.middleware.Middleware for Tag {
+    /// Writes the configured name and marks around inner dispatch.
+    fn handle(tag: Tag, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        push_trace(mut ctx.response, "${tag.name}>")
+        for mark in tag.marks {
+            push_trace(mut ctx.response, mark)
+        }
+        next.call(mut ctx)
+        push_trace(mut ctx.response, "<${tag.name}")
+    }
+}
+
+/// Example middleware that rewrites a matching request path before routing.
+pub struct Rewrite {
+    pub from: str,
+    pub to: str,
+}
+
+impl redd.middleware.Middleware for Rewrite {
+    /// Rewrites a matching path and continues inward.
+    fn handle(rewrite: Rewrite, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        if ctx.request.path == rewrite.from {
+            ctx.request.path = rewrite.to.clone()
+        }
+        next.call(mut ctx)
+    }
+}
+
+/// Appends `tag` to the response's X-Trace header.
+fn push_trace(mut response: redd.http.Response, tag: str) {
+    let current = response.header("X-Trace") ?? ""
+    response.set_header("X-Trace", "${current}${tag}")
+}
+
+/// Route handler that writes `ok`.
+fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("ok")
+}
+
+/// Route handler that appends `h` to X-Trace and writes `ok`.
+fn trace_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    push_trace(mut res, "h")
+    res.text("ok")
+}
+
+/// Route handler that writes `rewritten`.
+fn rewritten_handler(_req: redd.http.Request, mut res: redd.http.Response) {
+    res.text("rewritten")
+}
+
+test "middleware values work with defaults and overrides" {
+    let defaults = Auth {}
+    assert defaults.header == "X-Auth"
+    assert defaults.token == "secret"
+    let default_tag = Tag {}
+    assert default_tag.name == "tag"
+    assert default_tag.marks.len() == 0
+
+    let default_app = redd.App.new()
+    default_app.use(Auth {})
+    default_app.get("/", ok_handler)?
+
+    let denied = default_app.dispatch(redd.http.Method.Get, "/")
+    assert denied.status == 401
+    assert denied.body == "unauthorized"
+
+    let allowed_req = redd.http.Request.get("/")
+    allowed_req.set_header("X-Auth", "secret")
+    let allowed = default_app.handle(move allowed_req)
+    assert allowed.status == 200
+    assert allowed.body == "ok"
+
+    let override_app = redd.App.new()
+    override_app.use(Auth { header: "X-Key", token: "abc" })
+    override_app.get("/", ok_handler)?
+
+    let old_req = redd.http.Request.get("/")
+    old_req.set_header("X-Auth", "secret")
+    let old = override_app.handle(move old_req)
+    assert old.status == 401
+
+    let keyed_req = redd.http.Request.get("/")
+    keyed_req.set_header("X-Key", "abc")
+    let keyed = override_app.handle(move keyed_req)
+    assert keyed.status == 200
+    assert keyed.body == "ok"
+}
+
+test "middleware keeps owned fields across requests" {
+    let app = redd.App.new()
+    app.use(Tag { name: "audit", marks: ["one", "two"] })
+    app.get("/", trace_handler)?
+
+    let first = app.dispatch(redd.http.Method.Get, "/")
+    assert first.status == 200
+    assert first.header("X-Trace") == .Some("audit>onetwoh<audit")
+
+    let second = app.dispatch(redd.http.Method.Get, "/")
+    assert second.header("X-Trace") == .Some("audit>onetwoh<audit")
+}
+
+test "middleware components run in onion order with logger" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger { level: redd.middleware.LoggerLevel.Warn })
+    app.use(Tag { name: "a", marks: ["1"] })
+    app.use(Tag { name: "r" })
+    app.use(Tag { name: "b" })
+    app.get("/", trace_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 200
+    assert res.header("X-Trace") == .Some("a>1r>b>h<b<r<a")
+    assert res.pending_logs.len() == 0
+}
+
+test "custom middleware short-circuits and logger records status" {
+    let app = redd.App.new()
+    app.use(redd.middleware.Logger {})
+    app.use(Auth {})
+    app.get("/", ok_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.status == 401
+    assert res.body == "unauthorized"
+    assert res.pending_logs.len() == 1
+    assert res.pending_logs[0].level == redd.middleware.LoggerLevel.Warn
+    assert res.pending_logs[0].status == 401
+}
+
+test "middleware rewrites a matching request path" {
+    let app = redd.App.new()
+    app.use(Rewrite { from: "/old", to: "/new" })
+    app.get("/new", rewritten_handler)?
+    app.get("/old", ok_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/old")
+    assert res.status == 200
+    assert res.body == "rewritten"
+
+    let missing = app.dispatch(redd.http.Method.Get, "/missing")
+    assert missing.status == 404
+}
+
+test "app dispose releases boxed middleware" {
+    let app = redd.App.new()
+    app.use(Tag { name: "d", marks: ["x"] })
+    app.use(Tag { name: "r" })
+    app.get("/", trace_handler)?
+
+    let res = app.dispatch(redd.http.Method.Get, "/")
+    assert res.header("X-Trace") == .Some("d>xr>h<r<d")
+    app.dispose()
+}

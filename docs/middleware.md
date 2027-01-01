@@ -6,14 +6,14 @@ Middleware wraps route dispatch in an onion model. Register middleware with
 ```rust
 let app = redd.App.new()
 
-app.use(redd.middleware.Logger.new())
+app.use(redd.middleware.Logger {})
 app.get("/", hello)?
 app.serve(redd.ServeConfig {
     address: "0.0.0.0:8080",
 })?
 ```
 
-For `Logger` → custom A → custom B → handler, the order is:
+For `Logger` → middleware A → middleware B → handler, the order is:
 
 1. `Logger` enters
 2. A enters
@@ -23,24 +23,24 @@ For `Logger` → custom A → custom B → handler, the order is:
 6. A unwinds
 7. `Logger` finishes and records the final status
 
-Each `app.use` call appends one middleware and does not fail.
-`app.middleware_count()` returns the number registered.
+`app.use(...)` accepts any `std.Storable` value implementing
+`redd.middleware.Middleware`. Each call appends one middleware and does not
+fail. `app.middleware_count()` returns the number registered.
 
 ## Built-in Logger
 
-`redd.middleware.Logger` is the built-in request logger. Every built-in
-middleware follows the `.new()` + config struct pattern with defaults, so
-`Logger.new()` works without arguments and config fields can be overridden:
+`redd.middleware.Logger` is the built-in request logger. Configure it directly
+through its fields:
 
 ```rust
-app.use(redd.middleware.Logger.new(redd.middleware.LoggerConfig {
+app.use(redd.middleware.Logger {
     format: .JSON,
     level: .Info,
     color: false,
-}))
+})
 ```
 
-`LoggerConfig` defaults are:
+`Logger` field defaults are:
 
 - `format: .Text`
 - `level: .Info`
@@ -54,7 +54,7 @@ status to a severity:
 - Status `400..499`: `.Warn`
 - Status `500` or above: `.Error`
 
-`LoggerConfig.level` is the minimum severity that gets logged, ordered
+`Logger.level` is the minimum severity that gets logged, ordered
 `.Debug` < `.Info` < `.Warn` < `.Error`. With the default `.Info`, successful
 requests are logged, and with `.Warn`, only `4xx` and `5xx` responses are
 logged.
@@ -83,19 +83,50 @@ response is written. Log write failures are ignored so serving continues.
 Tests can inspect `response.pending_logs` directly after dispatch, or call
 `redd.middleware.emit_logs(...)` inside a `std.sys.Stdio.Capture` block.
 
-## Custom middleware
+## Writing middleware
 
-Custom middleware is a pure function pointer with this shape:
+A middleware component is any `std.Storable` value that implements
+`redd.middleware.Middleware`. Storable values are plain data such as numbers,
+bools, strings, `Vec`s, structs, and enums; function-pointer fields are not
+allowed. Configuration lives directly in the middleware's own fields. The only
+required method is `handle`:
 
 ```rust
-fn trace(mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
-    ctx.response.set_header("X-Trace", "on")
-    next.call(mut ctx)
-    ctx.response.set_header("X-Done", "yes")
+namespace app.auth
+
+pub struct Auth {
+    pub header: str = "X-Auth",
+    pub token: str = "secret",
 }
 
-app.use(redd.middleware.Custom.new(trace))
+impl redd.middleware.Middleware for Auth {
+    fn handle(auth: Auth, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        let supplied = ctx.request.header(auth.header) ?? ""
+        if supplied != auth.token {
+            ctx.response.status(401)
+            ctx.response.text("unauthorized")
+            return
+        }
+        next.call(mut ctx)
+    }
+}
 ```
+
+Use the value directly with `app.use(...)`:
+
+```rust
+app.use(app.auth.Auth { header: "X-Key", token: "s3cret" })
+```
+
+There is no required config struct, constructor, namespace layout, or extra
+signature. A `.new(...)` function or config struct is optional: add one only
+when it makes your middleware nicer to use.
+
+The app boxes and owns the middleware value, so components can carry owned
+fields such as strings and `Vec`s across requests. When an app is not passed to
+`App.serve`, call `app.dispose()` once it is no longer needed to release boxed
+middleware state; `App.serve` disposes middleware automatically before
+returning.
 
 `Context` exposes:
 
@@ -111,18 +142,17 @@ call runs on the way in; code after it runs on the way out and sees the result.
 Return without calling `next` to short-circuit inner layers and the handler:
 
 ```rust
-fn deny(mut ctx: redd.middleware.Context, _next: redd.middleware.Next) {
-    ctx.response.status(403)
-    ctx.response.text("denied")
+struct Deny {}
+
+impl redd.middleware.Middleware for Deny {
+    fn handle(_middleware: Deny, mut ctx: redd.middleware.Context, _next: redd.middleware.Next) {
+        ctx.response.status(403)
+        ctx.response.text("denied")
+    }
 }
 
-app.use(redd.middleware.Custom.new(deny))
+app.use(Deny {})
 ```
-
-Custom middleware functions cannot capture locals, declare failures, or use
-ambient services. Use them for pure request/response transforms such as header
-injection, request rewriting, response post-processing, and short-circuit
-responses.
 
 ## Testing middleware
 

@@ -115,10 +115,13 @@ Add middleware with `app.use(...)`; earlier middleware wraps later middleware.
 `Logger` is built in:
 
 ```rust
-app.use(redd.middleware.Logger.new())
+app.use(redd.middleware.Logger {})
 ```
 
-See [Middleware](middleware.md) for logger configuration and custom
-middleware.
+Custom middleware is any `std.Storable` value implementing
+`redd.middleware.Middleware`; pass an instance directly to `app.use(...)`.
+Configuration lives in its own fields, and no constructor or config struct is
+required. See [Middleware](middleware.md) for logger configuration and writing
+custom middleware.
 
 Next: [Routing](routing.md).

@@ -1,39 +1,67 @@
 namespace redd.middleware
 
-/// A middleware registered on an app with `App.use`.
-@derive(Copy)
-pub struct Middleware {
-    priv kind: MiddlewareKind,
-}
-
-/// Internal middleware variants understood by the dispatcher.
-@derive(Copy)
-priv enum MiddlewareKind {
-    Logger { config: LoggerConfig },
-    Custom { handler: fn(mut Context, Next) },
-}
-
-/// Request and response state handed to each custom middleware.
+/// Request and response state handed to each middleware.
 pub struct Context {
     pub request: redd.http.Request,
     pub response: redd.http.Response,
 }
 
-/// The rest of the onion after a custom middleware.
+/// The rest of the onion after a middleware.
 @derive(Copy)
 pub struct Next {
     priv router: view redd.router.Router,
-    priv middlewares: view Vec<Middleware>,
+    priv middlewares: view Vec<MiddlewareEntry>,
     priv index: u64,
 }
 
-/// Factory namespace for writing custom middlewares.
-@derive(Copy)
-pub struct Custom {}
+/// A middleware component that wraps dispatch by calling `next.call(mut ctx)`.
+pub trait Middleware {
+    /// Handles one request, continuing inward through `next` when appropriate.
+    fn handle(middleware: Self, mut ctx: Context, next: Next)
+}
 
-/// Builds a custom middleware from a pure request/response function.
-pub fn Custom.new(handler: fn(mut Context, Next)) -> Middleware {
-    Middleware { kind: MiddlewareKind.Custom { handler: handler } }
+/// Erased storage for a boxed middleware component.
+@derive(Copy)
+pub struct MiddlewareEntry {
+    priv invoke: fn(mut Context, Next, u64),
+    priv raw: u64,
+    priv release: fn(u64),
+}
+
+/// Boxes a middleware component and builds its callable entry.
+pub fn from<M: Middleware + std.Storable>(move middleware: M) -> MiddlewareEntry {
+    let raw = std.hot.box_new(move middleware)
+    // Generic functions cannot be stored directly, so wrap them in non-capturing closures.
+    MiddlewareEntry {
+        invoke: { mut ctx, next, handle_raw => invoke<M>(mut ctx, next, handle_raw) },
+        raw: raw,
+        release: { handle_raw => drop_component<M>(handle_raw) },
+    }
+}
+
+/// Invokes a boxed middleware component through the hot-box store.
+fn invoke<M: Middleware + std.Storable>(mut ctx: Context, next: Next, raw: u64) {
+    std.hot.with_box_mut(raw, { (mut middleware: M) -> () => {
+        Middleware.handle(middleware, mut ctx, next)
+    }})
+}
+
+/// Releases the hot-boxed state of a middleware component.
+fn drop_component<M: Middleware + std.Storable>(raw: u64) {
+    std.hot.box_drop<M>(raw)
+}
+
+/// Releases any boxed state owned by one middleware entry.
+pub fn dispose(entry: MiddlewareEntry) {
+    let release = entry.release
+    release(entry.raw)
+}
+
+/// Releases boxed state for every entry in a middleware stack.
+pub fn dispose_all(move entries: Vec<MiddlewareEntry>) {
+    for entry in entries {
+        dispose(entry)
+    }
 }
 
 /// Continues to the next middleware and ultimately the matched route handler.
@@ -44,7 +72,7 @@ pub fn Next.call(next: Next, mut ctx: Context) {
 /// Runs a middleware stack from the start around router dispatch.
 pub fn run(
     router: view redd.router.Router,
-    middlewares: view Vec<Middleware>,
+    middlewares: view Vec<MiddlewareEntry>,
     move request: redd.http.Request,
 ) -> redd.http.Response {
     let ctx = Context { request: move request, response: redd.http.Response.new() }
@@ -53,20 +81,10 @@ pub fn run(
     response
 }
 
-/// Builds a target string from the path and optional query.
-fn request_target(request: redd.http.Request) -> str {
-    let target = request.path.clone()
-    if !request.query.is_empty() {
-        target.push("?")
-        target.push(request.query)
-    }
-    target
-}
-
-/// Runs one middleware layer and recurses inward in registration order.
+/// Runs one middleware entry and recurses inward in registration order.
 fn run_from(
     router: view redd.router.Router,
-    middlewares: view Vec<Middleware>,
+    middlewares: view Vec<MiddlewareEntry>,
     index: u64,
     mut ctx: Context,
 ) {
@@ -74,22 +92,8 @@ fn run_from(
         router.dispatch_into(ctx.request.clone(), mut ctx.response)
         return
     }
-    let kind = middlewares[index].kind
-    match kind {
-        MiddlewareKind.Logger { config } => {
-            // Logger is pure here; effects are deferred to the server's log flush.
-            let method = ctx.request.method.text()
-            let target = request_target(ctx.request)
-            run_from(router, middlewares, index + 1, mut ctx)
-            record_request(mut ctx.response, config, move method, move target)
-        },
-        MiddlewareKind.Custom { handler } => {
-            let next = Next {
-                router: router,
-                middlewares: middlewares,
-                index: index + 1,
-            }
-            handler(mut ctx, next)
-        },
-    }
+    let entry = middlewares[index]
+    let next = Next { router: router, middlewares: middlewares, index: index + 1 }
+    let invoke = entry.invoke
+    invoke(mut ctx, next, entry.raw)
 }

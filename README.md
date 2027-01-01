@@ -34,7 +34,7 @@ pub fn main()
     fails { redd.errors.RouterError, redd.errors.ServerError } {
     let app = redd.App.new()
 
-    app.use(redd.middleware.Logger.new())
+    app.use(redd.middleware.Logger {})
     app.get("/", hello)?
     app.get("/users/:id", user)?
 
@@ -51,9 +51,11 @@ fill `res` with `text`, `html`, `json`, `status`, `header`, `redirect`, or `empt
 `app.load_html(path)` or `app.load_html_dir(root)`. The router answers unmatched
 paths with `404` and wrong methods with `405` plus an `Allow` header.
 
-Middleware uses an onion model with `app.use(...)`. `Logger` is built in and
-queues request logs that `App.serve` writes to stdout; custom middleware wraps
-dispatch with `redd.middleware.Custom.new(...)`.
+Middleware uses an onion model with a single `app.use(...)` call accepting any
+`std.Storable` value implementing `redd.middleware.Middleware`. `Logger` is built
+in and queues request logs that `App.serve` writes to stdout. Custom middleware
+configuration lives in its own fields; no `.new()` constructor or config struct
+is required.
 
 Run the complete server example from the repository root, then try it:
 

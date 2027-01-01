@@ -3,7 +3,7 @@ namespace redd
 /// A redd application: a router plus the entry points to register and run routes.
 pub struct App {
     priv router: redd.router.Router,
-    priv middlewares: Vec<redd.middleware.Middleware>,
+    priv middlewares: Vec<redd.middleware.MiddlewareEntry>,
 }
 
 /// Creates an empty application with no registered routes or middleware.
@@ -16,9 +16,14 @@ pub fn App.len(app: App) -> u64 {
     app.router.len()
 }
 
-/// Adds a middleware to the app; earlier middleware wraps later middleware.
-pub fn App.use(mut app: App, middleware: redd.middleware.Middleware) {
-    app.middlewares.push(middleware)
+/// Registers a middleware component; earlier middleware wraps later middleware.
+pub fn App.use<M: redd.middleware.Middleware + std.Storable>(mut app: App, move middleware: M) {
+    app.middlewares.push(redd.middleware.from(move middleware))
+}
+
+/// Releases boxed state owned by registered middleware components.
+pub fn App.dispose(move app: App) {
+    redd.middleware.dispose_all(move app.middlewares)
 }
 
 /// Returns the number of middlewares registered on the application.
