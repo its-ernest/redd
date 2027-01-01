@@ -124,6 +124,8 @@ calling `next.call(mut ctx)`, which short-circuits inner middleware and the
 route handler. The resulting response still unwinds through outer middleware,
 so outer `Logger` records its final status and level.
 
+See [Errors](errors.md) for the framework's typed failure enums.
+
 Built-in rejections are HTTP responses rather than Blood failures:
 
 - `BodyLimit` returns `413` for an oversized `Content-Length` and `400` for a

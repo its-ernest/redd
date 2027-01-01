@@ -45,7 +45,8 @@ Stored handlers cannot capture locals or declare failures.
 Route setup fails with `redd.errors.RouterError`. HTML loading fails with
 `redd.errors.RenderError` and needs `std.sys.Fs`. Serving fails with
 `redd.errors.ServerError` and needs `std.sys.Net`, `std.sys.Poll`,
-`std.sys.Clock`, and `std.sys.Stdio`.
+`std.sys.Clock`, and `std.sys.Stdio`. See [Errors](errors.md) for every
+framework failure type.
 
 `App.serve` binds an IPv4 TCP listener, prints the startup description, and
 serves HTTP/1.1 until the task scope around the call is cancelled. The address

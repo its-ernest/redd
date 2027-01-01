@@ -71,6 +71,7 @@ curl http://127.0.0.1:8080/users/7
 * Getting started: [`docs/getting-started.md`](docs/getting-started.md)
 * Routing: [`docs/routing.md`](docs/routing.md)
 * Middleware: [`docs/middleware.md`](docs/middleware.md)
+* Errors: [`docs/errors.md`](docs/errors.md)
 * Request and response: `docs/http.md`
 * Concurrency: `docs/concurrency.md`
 
