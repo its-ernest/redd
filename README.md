@@ -45,7 +45,9 @@ pub fn main()
 ```
 
 Routes support static paths, `:param` captures, and a trailing `*wildcard`.
-Handlers use `fn(ctx: redd.Context) -> redd.Response`. `ctx.request` is the
+Group routes under a shared prefix and group middleware with
+`app.group("/api") { mut api => api.use(...); api.get(...) }?`. Handlers use
+`fn(ctx: redd.Context) -> redd.Response`. `ctx.request` is the
 incoming `redd.http.Request`; `ctx.text`, `ctx.html`, `ctx.json`, `ctx.empty`,
 and `ctx.redirect` return a `redd.Response` seeded from middleware state.
 `ctx.status(code)` and `ctx.set_header(name, value)` return a context that can
@@ -58,12 +60,13 @@ Blood v0.0.26 cannot store function pointers that declare `fails`, so stored
 handlers are infallible. Put failing logic in a helper with a `fails` clause and
 catch it in a small wrapper handler; see [Errors](docs/errors.md).
 
-Middleware uses an onion model with a single `app.use(...)` call accepting any
-`std.Storable` value implementing `redd.middleware.Middleware`. Built-ins include
-`Logger` (with optional `Skipper` support), `RequestID`, `NoCache`, `Timeout`,
-`CORS`, `SecureHeaders`, and `BodyLimit`; `Logger` queues request logs that
-`App.serve` writes to stdout. Custom middleware configuration lives in its own
-fields; no `.new()` constructor or config struct is required.
+Middleware uses an onion model with `app.use(...)` for all routes and
+`api.use(...)` for a route group, accepting any `std.Storable` value implementing
+`redd.middleware.Middleware`. Built-ins include `Logger` (with optional `Skipper`
+support), `RequestID`, `NoCache`, `Timeout`, `CORS`, `SecureHeaders`, and
+`BodyLimit`; `Logger` queues request logs that `App.serve` writes to stdout.
+Custom middleware configuration lives in its own fields; no `.new()`
+constructor or config struct is required.
 
 Run the complete server example from the repository root, then try it:
 

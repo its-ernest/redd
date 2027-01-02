@@ -28,27 +28,30 @@ pub fn Router.add(
     pattern: str,
     handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
-    let segments = parse_pattern(pattern)?
-    for route in router.routes {
-        if route.method == method {
-            if route.pattern == pattern {
-                fail redd.errors.RouterError.DuplicateRoute { method: method.text(), path: pattern.clone() }
+    let route = Route.new(method, pattern, handler)?
+    router.add_route(move route)?
+}
+
+/// Adds a prepared route, rejecting duplicate or structurally conflicting patterns.
+pub fn Router.add_route(mut router: Router, move route: Route) fails { redd.errors.RouterError } {
+    for existing in router.routes {
+        if existing.method == route.method {
+            if existing.pattern == route.pattern {
+                fail redd.errors.RouterError.DuplicateRoute {
+                    method: route.method.text(),
+                    path: route.pattern.clone(),
+                }
             }
-            if same_shape(route.segments, segments) {
+            if same_shape(existing.segments, route.segments) {
                 fail redd.errors.RouterError.ConflictingRoute {
-                    method: method.text(),
-                    path: pattern.clone(),
-                    existing: route.pattern.clone(),
+                    method: route.method.text(),
+                    path: route.pattern.clone(),
+                    existing: existing.pattern.clone(),
                 }
             }
         }
     }
-    router.routes.push(Route {
-        method: method,
-        pattern: pattern.clone(),
-        segments: segments,
-        handler: handler,
-    })
+    router.routes.push(move route)
 }
 
 /// Registers a GET route, rejecting invalid, duplicate, or conflicting patterns.

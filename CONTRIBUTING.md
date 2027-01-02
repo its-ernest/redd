@@ -30,6 +30,7 @@ their own `package.blood` for a deliberate package boundary.
 | Path | Namespace | Role |
 | --- | --- | --- |
 | `app.blood` | `redd` | `App` facade over routing and dispatch |
+| `group.blood` | `redd` | Scoped route groups, prefixes, and group middleware |
 | `context.blood` | `redd` | Handler-facing `Context` and chainable response helpers |
 | `response.blood` | `redd` | `Response` builder and header helpers |
 | `serve.blood` | `redd` | `ServeConfig` and `App.serve` |

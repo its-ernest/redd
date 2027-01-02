@@ -97,3 +97,23 @@ fn same_shape(a: Vec<Segment>, b: Vec<Segment>) -> bool {
     }
     true
 }
+/// Validates a route or group prefix pattern, failing with `RouterError` when malformed.
+pub fn validate_pattern(pattern: str) fails { redd.errors.RouterError } {
+    let _ = parse_pattern(pattern)?
+}
+
+/// Joins a validated group prefix with a child pattern and validates the combined pattern.
+pub fn join_pattern(prefix: str, pattern: str) -> str fails { redd.errors.RouterError } {
+    let _ = parse_pattern(prefix)?
+    let _ = parse_pattern(pattern)?
+    let joined = if prefix == "/" {
+        pattern.clone()
+    } else if pattern == "/" {
+        prefix.clone()
+    } else {
+        "${prefix}${pattern}"
+    }
+    // Revalidate the combined path to catch duplicate names or wildcards crossing the boundary.
+    let _ = parse_pattern(joined)?
+    joined
+}

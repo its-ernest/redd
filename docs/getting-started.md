@@ -143,4 +143,21 @@ required. `Logger` accepts a `skipper` implementing `redd.middleware.Skipper`.
 See [Middleware](middleware.md) for built-in configuration and writing custom
 middleware.
 
+## Grouped routes
+
+Group related routes under a shared prefix with `app.group(prefix) { mut group => ... }?`:
+
+```rust
+app.group("/api") { mut api =>
+    api.use(Auth {})
+    api.get("/users/:id", user)
+    api.post("/users", create_user)
+}?
+```
+
+Group route helpers do not fail individually; invalid patterns, duplicates, and
+conflicts are reported by `app.group(...)?`. Group middleware added with
+`api.use(...)` wraps only routes in that group. See [Routing](routing.md#grouped-routes)
+and [Middleware](middleware.md#group-middleware).
+
 Next: [Routing](routing.md).

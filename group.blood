@@ -1,0 +1,212 @@
+namespace redd
+
+/// A scoped route group passed to an `App.group` callback.
+/// Routes registered on the group are prefixed, and group middleware wraps only
+/// handlers registered inside the group.
+pub struct Group {
+    priv prefix: str,
+    priv routes: Vec<redd.router.Route>,
+    priv scope: Vec<redd.middleware.MiddlewareEntry>,
+    priv owned: Vec<redd.middleware.MiddlewareEntry>,
+    priv error: Option<redd.errors.RouterError>,
+}
+
+/// Creates an empty group rooted at a validated prefix pattern.
+fn Group.new(prefix: str) -> Group fails { redd.errors.RouterError } {
+    redd.router.validate_pattern(prefix)?
+    Group {
+        prefix: prefix.clone(),
+        routes: [],
+        scope: [],
+        owned: [],
+        error: .None,
+    }
+}
+
+/// Records the first setup error so later calls in the group become no-ops.
+fn Group.fail(mut group: Group, error: redd.errors.RouterError) {
+    if group.error is .None {
+        group.error = .Some(error.clone())
+    }
+}
+
+/// Reports whether group setup has already recorded an error.
+fn Group.has_error(group: Group) -> bool {
+    group.error is .Some(_)
+}
+
+/// Prepends this group's middleware to every route already in the group.
+fn Group.apply_scope(mut group: Group) {
+    let scope = group.scope.clone()
+    for route in mut group.routes {
+        let inner = route.middlewares.clone()
+        let combined: Vec<redd.middleware.MiddlewareEntry> = []
+        // Outer group middleware wraps middleware already inherited from nested groups.
+        for entry in scope {
+            combined.push(entry)
+        }
+        for entry in inner {
+            combined.push(entry)
+        }
+        route.middlewares = move combined
+    }
+}
+
+/// Adds a validated, prefixed route to the group, propagating setup failures.
+fn Group.add_prefixed(
+    mut group: Group,
+    method: redd.http.Method,
+    pattern: str,
+    handler: fn(redd.Context) -> redd.Response,
+) fails { redd.errors.RouterError } {
+    let full = redd.router.join_pattern(group.prefix, pattern)?
+    let route = redd.router.Route.new(method, full, handler)?
+    group.routes.push(move route)
+}
+
+/// Merges a completed child group into this group, preserving scope order.
+fn Group.merge_child(mut group: Group, move child: Group) {
+    if child.error is .Some(error) {
+        let stored = error.clone()
+        // Child middleware is discarded with the failed group before propagating the error.
+        redd.middleware.dispose_all(move child.owned)
+        group.fail(stored)
+        return
+    }
+    child.apply_scope()
+    for route in move child.routes {
+        group.routes.push(move route)
+    }
+    for entry in move child.owned {
+        group.owned.push(entry)
+    }
+}
+
+/// Stages group routes on a cloned router so a failure leaves the application unchanged.
+fn stage_group_routes(
+    router: redd.router.Router,
+    move routes: Vec<redd.router.Route>,
+) -> redd.router.Router fails { redd.errors.RouterError } {
+    let staged = router.clone()
+    for route in move routes {
+        staged.add_route(move route)?
+    }
+    staged
+}
+
+/// Registers a group of routes sharing a prefix and optional group middleware.
+///
+/// Route methods on the callback's `Group` do not fail individually; pattern,
+/// duplicate, or conflict errors are reported by this call after the callback.
+pub fn App.group(
+    mut app: App,
+    prefix: str,
+    body: (mut Group) -> (),
+) fails { redd.errors.RouterError } {
+    let group = Group.new(prefix)?
+    body(mut group)
+    if group.error is .Some(error) {
+        let stored = error.clone()
+        redd.middleware.dispose_all(move group.owned)
+        fail stored
+    }
+    group.apply_scope()
+    let staged: redd.router.Router = try {
+        stage_group_routes(app.router, move group.routes)?
+    } catch {
+        error => {
+            redd.middleware.dispose_all(move group.owned)
+            fail error
+        },
+    }
+    app.router = staged
+    for entry in move group.owned {
+        app.group_middlewares.push(entry)
+    }
+}
+
+/// Registers a middleware component that wraps only routes in this group.
+pub fn Group.use<M: redd.middleware.Middleware + std.Storable>(mut group: Group, move middleware: M) {
+    if group.has_error() {
+        return
+    }
+    let entry = redd.middleware.from(move middleware)
+    group.scope.push(entry)
+    group.owned.push(entry)
+}
+
+/// Registers a GET route within the group.
+pub fn Group.get(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Get, pattern, handler)
+}
+
+/// Registers a POST route within the group.
+pub fn Group.post(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Post, pattern, handler)
+}
+
+/// Registers a PUT route within the group.
+pub fn Group.put(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Put, pattern, handler)
+}
+
+/// Registers a PATCH route within the group.
+pub fn Group.patch(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Patch, pattern, handler)
+}
+
+/// Registers a DELETE route within the group.
+pub fn Group.delete(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Delete, pattern, handler)
+}
+
+/// Registers a HEAD route within the group.
+pub fn Group.head(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Head, pattern, handler)
+}
+
+/// Registers an OPTIONS route within the group.
+pub fn Group.options(mut group: Group, pattern: str, handler: fn(redd.Context) -> redd.Response) {
+    group.route(redd.http.Method.Options, pattern, handler)
+}
+
+/// Registers a route for an explicit method and pattern within the group.
+pub fn Group.route(
+    mut group: Group,
+    method: redd.http.Method,
+    pattern: str,
+    handler: fn(redd.Context) -> redd.Response,
+) {
+    if group.has_error() {
+        return
+    }
+    try {
+        group.add_prefixed(method, pattern, handler)?
+    } catch {
+        error => group.fail(error),
+    }
+}
+
+/// Registers nested routes under a prefix joined to this group's prefix.
+pub fn Group.group(mut group: Group, prefix: str, body: (mut Group) -> ()) {
+    if group.has_error() {
+        return
+    }
+    let combined: str = try {
+        redd.router.join_pattern(group.prefix, prefix)?
+    } catch {
+        error => {
+            group.fail(error)
+            return
+        },
+    }
+    let child = Group {
+        prefix: combined,
+        routes: [],
+        scope: [],
+        owned: [],
+        error: .None,
+    }
+    body(mut child)
+    group.merge_child(move child)
+}

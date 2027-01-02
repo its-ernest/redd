@@ -1,0 +1,326 @@
+namespace redd.group_tests
+
+/// Middleware that appends its name around inner dispatch in `X-Trace`.
+priv struct Mark {
+    name: str = "m",
+}
+
+/// Appends a trace marker to a response header.
+fn push_trace(mut response: redd.Response, tag: str) {
+    let current = response.header("X-Trace") ?? ""
+    response.set_header("X-Trace", "${current}${tag}")
+}
+
+impl redd.middleware.Middleware for Mark {
+    /// Wraps inner dispatch with `name>` and `<name` trace markers.
+    fn handle(mark: Mark, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        push_trace(mut ctx.response, "${mark.name}>")
+        next.call(mut ctx)
+        push_trace(mut ctx.response, "<${mark.name}")
+    }
+}
+
+/// Middleware that stops dispatch with a forbidden response.
+@derive(Copy)
+priv struct Stop {}
+
+impl redd.middleware.Middleware for Stop {
+    /// Writes a 403 response without calling the next layer.
+    fn handle(_stop: Stop, mut ctx: redd.middleware.Context, _next: redd.middleware.Next) {
+        ctx.response.status(403)
+        ctx.response.text("stopped")
+    }
+}
+
+/// Middleware that exposes the captured `id` parameter in `X-Id`.
+@derive(Copy)
+priv struct SeenParam {}
+
+impl redd.middleware.Middleware for SeenParam {
+    /// Copies the matched route parameter into a response header before continuing.
+    fn handle(_seen: SeenParam, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        ctx.response.set_header("X-Id", ctx.request.param("id") ?? "none")
+        next.call(mut ctx)
+    }
+}
+
+/// Middleware that rewrites one request path before routing.
+priv struct Reroute {
+    from: str,
+    to: str,
+}
+
+impl redd.middleware.Middleware for Reroute {
+    /// Replaces the configured path and continues inward.
+    fn handle(reroute: Reroute, mut ctx: redd.middleware.Context, next: redd.middleware.Next) {
+        if ctx.request.path == reroute.from {
+            ctx.request.path = reroute.to.clone()
+        }
+        next.call(mut ctx)
+    }
+}
+
+/// Handler that writes a plain `ok` body.
+fn ok_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("ok")
+}
+
+/// Handler that appends `h` to `X-Trace` before writing `ok`.
+fn trace_handler(ctx: redd.Context) -> redd.Response {
+    let current = ctx.response.header("X-Trace") ?? ""
+    ctx.set_header("X-Trace", "${current}h").text("ok")
+}
+
+/// Handler that writes the captured `id` parameter.
+fn id_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text(ctx.request.param("id") ?? "none")
+}
+
+/// Handler that writes the captured `rest` wildcard parameter.
+fn rest_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text(ctx.request.param("rest") ?? "none")
+}
+
+/// Handler that writes the group root body.
+fn root_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("root")
+}
+
+/// Handler that writes a created response.
+fn created_handler(ctx: redd.Context) -> redd.Response {
+    ctx.status(201).text("created")
+}
+
+test "group prefixes routes, params, wildcards and verbs" {
+    let app = redd.App.new()
+    app.group("/api") { mut api =>
+        api.get("/", root_handler)
+        api.get("/users/:id", id_handler)
+        api.get("/files/*rest", rest_handler)
+        api.post("/items", created_handler)
+        api.put("/put", ok_handler)
+        api.patch("/patch", ok_handler)
+        api.delete("/delete", ok_handler)
+        api.head("/head", ok_handler)
+        api.options("/options", ok_handler)
+    }?
+    assert app.len() == 9
+
+    let root = app.dispatch(redd.http.Method.Get, "/api")
+    assert root.status == 200
+    assert root.body == "root"
+
+    let by_id = app.dispatch(redd.http.Method.Get, "/api/users/7")
+    assert by_id.body == "7"
+
+    let by_rest = app.dispatch(redd.http.Method.Get, "/api/files/a/b.txt")
+    assert by_rest.body == "a/b.txt"
+
+    let created = app.dispatch(redd.http.Method.Post, "/api/items")
+    assert created.status == 201
+    assert created.body == "created"
+
+    assert app.dispatch(redd.http.Method.Put, "/api/put").body == "ok"
+    assert app.dispatch(redd.http.Method.Patch, "/api/patch").body == "ok"
+    assert app.dispatch(redd.http.Method.Delete, "/api/delete").body == "ok"
+    assert app.dispatch(redd.http.Method.Head, "/api/head").body == "ok"
+    assert app.dispatch(redd.http.Method.Options, "/api/options").body == "ok"
+    assert app.dispatch(redd.http.Method.Get, "/users/7").status == 404
+}
+
+test "nested groups compose prefixes and middleware onion order" {
+    let app = redd.App.new()
+    app.use(Mark { name: "g" })
+    app.group("/api") { mut api =>
+        api.use(Mark { name: "p" })
+        api.get("/direct", trace_handler)
+        api.group("/v1") { mut v1 =>
+            v1.use(Mark { name: "c" })
+            v1.get("/nested", trace_handler)
+        }
+    }?
+    app.get("/plain", trace_handler)?
+
+    let direct = app.dispatch(redd.http.Method.Get, "/api/direct")
+    assert direct.body == "ok"
+    assert direct.header("X-Trace") == .Some("g>p>h<p<g")
+
+    let nested = app.dispatch(redd.http.Method.Get, "/api/v1/nested")
+    assert nested.body == "ok"
+    assert nested.header("X-Trace") == .Some("g>p>c>h<c<p<g")
+
+    let plain = app.dispatch(redd.http.Method.Get, "/plain")
+    assert plain.header("X-Trace") == .Some("g>h<g")
+}
+
+test "group middleware applies to routes regardless of registration order" {
+    let app = redd.App.new()
+    app.group("/late") { mut api =>
+        api.get("/", trace_handler)
+        api.use(Mark { name: "late" })
+    }?
+
+    let res = app.dispatch(redd.http.Method.Get, "/late")
+    assert res.body == "ok"
+    assert res.header("X-Trace") == .Some("late>h<late")
+}
+
+test "group middleware short-circuits inner layers and handler" {
+    let app = redd.App.new()
+    app.use(Mark { name: "g" })
+    app.group("/admin") { mut admin =>
+        admin.use(Mark { name: "a" })
+        admin.use(Stop {})
+        admin.use(Mark { name: "b" })
+        admin.get("/", trace_handler)
+    }?
+
+    let res = app.dispatch(redd.http.Method.Get, "/admin")
+    assert res.status == 403
+    assert res.body == "stopped"
+    assert res.header("X-Trace") == .Some("g>a><a<g")
+}
+
+test "group middleware sees captured route parameters" {
+    let app = redd.App.new()
+    app.group("/api") { mut api =>
+        api.use(SeenParam {})
+        api.get("/users/:id", id_handler)
+    }?
+
+    let res = app.dispatch(redd.http.Method.Get, "/api/users/42")
+    assert res.body == "42"
+    assert res.header("X-Id") == .Some("42")
+}
+
+test "global middleware rewrite dispatches into group middleware" {
+    let app = redd.App.new()
+    app.use(Reroute { from: "/old", to: "/api/new" })
+    app.group("/api") { mut api =>
+        api.use(Mark { name: "api" })
+        api.get("/new", trace_handler)
+        api.get("/old", trace_handler)
+    }?
+
+    let res = app.dispatch(redd.http.Method.Get, "/old")
+    assert res.body == "ok"
+    assert res.header("X-Trace") == .Some("api>h<api")
+}
+
+test "group reports invalid prefixes and patterns" {
+    let app = redd.App.new()
+    let bad_prefix = try {
+        app.group("api") { mut api => api.get("/", ok_handler) }?
+        false
+    } catch {
+        redd.errors.RouterError.InvalidPattern { .. } => true,
+        _ => ?,
+    }
+    assert bad_prefix
+
+    let trailing = try {
+        app.group("/api/") { mut api => api.get("/", ok_handler) }?
+        false
+    } catch {
+        redd.errors.RouterError.InvalidPattern { .. } => true,
+        _ => ?,
+    }
+    assert trailing
+
+    let bad_route = try {
+        app.group("/api") { mut api => api.get("no-slash", ok_handler) }?
+        false
+    } catch {
+        redd.errors.RouterError.InvalidPattern { pattern, .. } => pattern == "no-slash",
+        _ => ?,
+    }
+    assert bad_route
+
+    let duplicate_param = try {
+        app.group("/api/:id") { mut api => api.get("/:id", ok_handler) }?
+        false
+    } catch {
+        redd.errors.RouterError.InvalidPattern { .. } => true,
+        _ => ?,
+    }
+    assert duplicate_param
+
+    let nested_bad = try {
+        app.group("/api") { mut api =>
+            api.use(Mark { name: "p" })
+            api.group("/v1") { mut v1 =>
+                v1.use(Mark { name: "c" })
+                v1.get("bad", ok_handler)
+            }
+        }?
+        false
+    } catch {
+        redd.errors.RouterError.InvalidPattern { pattern, .. } => pattern == "bad",
+        _ => ?,
+    }
+    assert nested_bad
+    assert app.len() == 0
+}
+
+test "group rejects duplicate and conflicting routes atomically" {
+    let app = redd.App.new()
+    let duplicate = try {
+        app.group("/api") { mut api =>
+            api.get("/x", ok_handler)
+            api.get("/x", ok_handler)
+        }?
+        false
+    } catch {
+        redd.errors.RouterError.DuplicateRoute { method, path } => method == "GET" && path == "/api/x",
+        _ => ?,
+    }
+    assert duplicate
+    assert app.len() == 0
+    assert app.dispatch(redd.http.Method.Get, "/api/x").status == 404
+
+    let existing = redd.App.new()
+    existing.get("/api/:id", ok_handler)?
+    let conflict = try {
+        existing.group("/api") { mut api =>
+            api.get("/new", ok_handler)
+            api.get("/:name", ok_handler)
+        }?
+        false
+    } catch {
+        redd.errors.RouterError.ConflictingRoute { method, path, existing: previous } => {
+            method == "GET" && path == "/api/:name" && previous == "/api/:id"
+        },
+        _ => ?,
+    }
+    assert conflict
+    // The staged `/api/new` route is not committed when a later route conflicts.
+    assert existing.len() == 1
+    assert existing.dispatch(redd.http.Method.Get, "/api/7").body == "ok"
+}
+
+test "group middleware disposes on success and setup failure" {
+    let app = redd.App.new()
+    app.group("/api") { mut api =>
+        api.use(Mark { name: "owned" })
+        api.get("/", trace_handler)
+    }?
+    let res = app.dispatch(redd.http.Method.Get, "/api")
+    assert res.header("X-Trace") == .Some("owned>h<owned")
+    app.dispose()
+
+    let failed = redd.App.new()
+    let rejected = try {
+        failed.group("/bad") { mut bad =>
+            bad.use(Mark { name: "failed" })
+            bad.get("/x", ok_handler)
+            bad.get("/x", ok_handler)
+        }?
+        false
+    } catch {
+        redd.errors.RouterError.DuplicateRoute { .. } => true,
+        _ => ?,
+    }
+    assert rejected
+    assert failed.len() == 0
+    failed.dispose()
+}

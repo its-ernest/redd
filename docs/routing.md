@@ -19,6 +19,46 @@ Verb helpers work for `get`, `post`, `put`, `patch`, `delete`, `head`, and
 Registration fails with `redd.errors.RouterError`. Use `?` to propagate, `??`
 for a fallback, or `try`/`catch` to handle it.
 
+## Grouped routes
+
+`app.group(prefix) { mut group => ... }` registers a scoped set of routes under
+a shared prefix. The callback receives a `redd.Group` with the same verb
+helpers, plus `group.route` for explicit methods:
+
+```rust
+app.group("/api") { mut api =>
+    api.get("/users/:id", user)
+    api.post("/users", create_user)
+}?
+```
+
+Route patterns registered on a group are joined to the group prefix. For
+example, `/users/:id` inside a `/api` group becomes `/api/users/:id`; registering
+`/` adds the group root `/api`. Parameters and wildcards work as usual in both
+prefixes and child routes, and duplicate names across the joined pattern are
+rejected. The resulting routes participate in normal precedence, `404`, `405`,
+`app.resolve`, and `app.len()` behavior.
+
+Groups report registration errors from the `app.group(...)?` call rather than
+from individual group methods. `Group.get`, `Group.post`, and the other group
+helpers do not have `fails` clauses; the first invalid pattern, duplicate,
+conflict, or invalid prefix is recorded and returned when the group finishes.
+If a group fails, none of its routes are added to the app.
+
+Groups can be nested:
+
+```rust
+app.group("/api") { mut api =>
+    api.group("/v1") { mut v1 =>
+        v1.get("/users", users)
+    }
+}?
+```
+
+The prefixes join to `/api/v1/users`. Group middleware registered with
+`api.use(...)` wraps only the routes in that group; see
+[Group middleware](middleware.md#group-middleware).
+
 ## Patterns
 
 redd supports three segment kinds:

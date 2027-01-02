@@ -4,11 +4,12 @@ namespace redd
 pub struct App {
     priv router: redd.router.Router,
     priv middlewares: Vec<redd.middleware.MiddlewareEntry>,
+    priv group_middlewares: Vec<redd.middleware.MiddlewareEntry>,
 }
 
 /// Creates an empty application with no registered routes or middleware.
 pub fn App.new() -> App {
-    App { router: redd.router.Router.new(), middlewares: [] }
+    App { router: redd.router.Router.new(), middlewares: [], group_middlewares: [] }
 }
 
 /// Returns the number of routes registered on the application.
@@ -21,9 +22,10 @@ pub fn App.use<M: redd.middleware.Middleware + std.Storable>(mut app: App, move 
     app.middlewares.push(redd.middleware.from(move middleware))
 }
 
-/// Releases boxed state owned by registered middleware components.
+/// Releases boxed state owned by app-level and group middleware components.
 pub fn App.dispose(move app: App) {
     redd.middleware.dispose_all(move app.middlewares)
+    redd.middleware.dispose_all(move app.group_middlewares)
 }
 
 /// Returns the number of middlewares registered on the application.

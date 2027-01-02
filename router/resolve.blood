@@ -1,7 +1,14 @@
 namespace redd.router
 
-/// Resolves a request method and path to a handler and captured parameters.
-pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Resolved {
+/// Internal match result retaining the route index for route-level middleware.
+priv enum RouteMatch {
+    Found { index: u64, params: Vec<redd.http.Param> },
+    NotFound,
+    MethodNotAllowed { allowed: str },
+}
+
+/// Finds the best matching route index and captured parameters for a request.
+fn Router.match_route(router: Router, method: redd.http.Method, path: str) -> RouteMatch {
     let parts = path.split("/")
     let best: Option<u64> = .None
     let best_params: Vec<redd.http.Param> = []
@@ -28,9 +35,7 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
         }
     }
     match best {
-        .Some(index) => {
-            Resolved.Found { handler: router.routes[index].handler, params: best_params }
-        },
+        .Some(index) => RouteMatch.Found { index: index, params: best_params },
         .None => {
             // Report 405 with the Allow methods when a path matched another verb.
             if allowed.len() > 0 {
@@ -41,37 +46,67 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
                     }
                     text.push(allowed[i].text())
                 }
-                Resolved.MethodNotAllowed { allowed: text }
+                RouteMatch.MethodNotAllowed { allowed: text }
             } else {
-                Resolved.NotFound
+                RouteMatch.NotFound
             }
         },
     }
 }
 
-/// Runs the matched handler with a context seeded by outer middleware and returns its response.
+/// Resolves a request method and path to a handler and captured parameters.
+pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Resolved {
+    match router.match_route(method, path) {
+        RouteMatch.Found { index, params } => {
+            Resolved.Found { handler: router.routes[index].handler, params: params }
+        },
+        RouteMatch.NotFound => Resolved.NotFound,
+        RouteMatch.MethodNotAllowed { allowed } => Resolved.MethodNotAllowed { allowed: allowed },
+    }
+}
+
+/// Invokes the handler stored on a matched route at `index`.
+pub fn Router.invoke_route(
+    router: Router,
+    index: u64,
+    move request: redd.http.Request,
+    response: redd.Response,
+) -> redd.Response {
+    let route = router.routes[index]
+    let handler = route.handler
+    let ctx = redd.Context { request: move request, response: response.clone() }
+    let run = handler
+    let returned = run(ctx).clone()
+    apply_pending_html(router, mut returned)
+    returned
+}
+
+/// Runs the matched route's middleware and handler on the middleware-seeded response.
 pub fn Router.dispatch_into(
     router: Router,
     move request: redd.http.Request,
     response: redd.Response,
 ) -> redd.Response {
-    match router.resolve(request.method, request.path) {
-        Resolved.Found { handler, params } => {
-            // Handlers receive captured params plus the baseline response from middleware.
+    match router.match_route(request.method, request.path) {
+        RouteMatch.Found { index, params } => {
+            let route = router.routes[index]
+            // Handlers and route middleware receive captured params plus the baseline response.
             request.params = params
-            let ctx = redd.Context { request: move request, response: response.clone() }
-            let run = handler
-            let returned = run(ctx).clone()
-            apply_pending_html(router, mut returned)
-            returned
+            redd.middleware.dispatch_route(
+                router,
+                route.middlewares,
+                index,
+                move request,
+                response,
+            )
         },
-        Resolved.NotFound => {
+        RouteMatch.NotFound => {
             let out = response.clone()
             out.status(404)
             out.text("Not Found")
             out
         },
-        Resolved.MethodNotAllowed { allowed } => {
+        RouteMatch.MethodNotAllowed { allowed } => {
             let out = response.clone()
             out.status(405)
             out.set_header("Allow", allowed)

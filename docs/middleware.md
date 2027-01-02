@@ -8,7 +8,8 @@
 - [Testing middleware](#testing-middleware)
 
 Middleware wraps route dispatch in an onion model. Register middleware with
-`app.use(...)`; the first middleware added is the outermost layer.
+`app.use(...)` or group middleware with `api.use(...)` inside a route group;
+the first middleware added is the outermost layer.
 
 ```rust
 let app = redd.App.new()
@@ -120,6 +121,43 @@ impl redd.middleware.Middleware for Deny {
 
 app.use(Deny {})
 ```
+
+## Group middleware
+
+Inside `app.group(...)`, call `api.use(...)` to register middleware for that
+group. It accepts the same `std.Storable` values implementing
+`redd.middleware.Middleware` as `app.use(...)`:
+
+```rust
+app.use(redd.middleware.Logger {})
+app.group("/api") { mut api =>
+    api.use(Auth {})
+    api.use(redd.middleware.NoCache {})
+    api.get("/users/:id", user)
+}?
+```
+
+Group middleware wraps only handlers registered in that group. App-level
+middleware is always outermost, then outer group middleware, then nested group
+middleware, then the route handler:
+
+```text
+Logger -> api group middleware -> /v1 group middleware -> handler
+```
+
+For a nested group, outer group middleware wraps inner group middleware, and
+group middleware never runs for routes outside that group or for unmatched
+`404`/`405` responses. All middleware registered with `api.use(...)` applies to
+every route in the group, including routes registered before the `use` call and
+routes in nested groups. Group middleware receives the matched route parameters
+on `ctx.request.params`, can short-circuit without calling `next`, and unwinds
+through app-level middleware the same way as `app.use(...)` middleware.
+
+Group middleware values are boxed and owned by the app. When an app is not
+passed to `App.serve`, call `app.dispose()` once it is no longer needed to
+release both app-level and group middleware state; `App.serve` disposes both
+automatically. If group setup fails, any middleware registered in that group is
+released before the error is returned.
 
 ## Erroring
 

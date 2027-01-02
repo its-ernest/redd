@@ -1,6 +1,6 @@
 Package {
     name: "redd"
-    version: "0.1.0"
+    version: "0.1.2"
     entry: "redd.main"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

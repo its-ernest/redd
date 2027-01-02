@@ -6,6 +6,23 @@ pub struct Route {
     pub pattern: str,
     pub segments: Vec<Segment>,
     pub handler: fn(redd.Context) -> redd.Response,
+    /// Route-scoped middleware copied from enclosing group scopes.
+    pub middlewares: Vec<redd.middleware.MiddlewareEntry> = [],
+}
+
+/// Builds a route from a validated pattern without checking table conflicts.
+pub fn Route.new(
+    method: redd.http.Method,
+    pattern: str,
+    handler: fn(redd.Context) -> redd.Response,
+) -> Route fails { redd.errors.RouterError } {
+    let segments = parse_pattern(pattern)?
+    Route {
+        method: method,
+        pattern: pattern.clone(),
+        segments: segments,
+        handler: handler,
+    }
 }
 
 /// The result of resolving a method and path against the routing table.

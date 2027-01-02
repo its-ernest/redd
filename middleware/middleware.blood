@@ -7,11 +7,21 @@ pub struct Context {
 }
 
 /// The rest of the onion after a middleware.
+/// What happens when the current middleware stack runs out of entries.
+@derive(Copy)
+priv enum Terminal {
+    /// Resolve the request against the router and enter route middleware.
+    Dispatch,
+    /// Invoke the route handler stored at this route index.
+    Route { index: u64 },
+}
+
 @derive(Copy)
 pub struct Next {
     priv router: view redd.router.Router,
     priv middlewares: view Vec<MiddlewareEntry>,
     priv index: u64,
+    priv terminal: Terminal,
 }
 
 /// A middleware component that wraps dispatch by calling `next.call(mut ctx)`.
@@ -81,21 +91,35 @@ pub fn dispose_all(move entries: Vec<MiddlewareEntry>) {
     }
 }
 
-/// Continues to the next middleware and ultimately the matched route handler.
+/// Continues inward through the current middleware stack.
 pub fn Next.call(next: Next, mut ctx: Context) {
-    run_from(next.router, next.middlewares, next.index, mut ctx)
+    run_from(next.router, next.middlewares, next.index, next.terminal, mut ctx)
 }
 
-/// Runs a middleware stack from the start around router dispatch.
+/// Runs app-level middleware from the start around router dispatch.
 pub fn run(
     router: view redd.router.Router,
     middlewares: view Vec<MiddlewareEntry>,
     move request: redd.http.Request,
 ) -> redd.Response {
     let ctx = Context { request: move request, response: redd.Response.new() }
-    run_from(router, middlewares, 0u64, mut ctx)
+    run_from(router, middlewares, 0u64, Terminal.Dispatch, mut ctx)
     let response = ctx.response
     response
+}
+
+/// Runs a matched route's group middleware around its handler.
+pub fn dispatch_route(
+    router: view redd.router.Router,
+    middlewares: view Vec<MiddlewareEntry>,
+    route_index: u64,
+    move request: redd.http.Request,
+    response: redd.Response,
+) -> redd.Response {
+    let ctx = Context { request: move request, response: response.clone() }
+    run_from(router, middlewares, 0u64, Terminal.Route { index: route_index }, mut ctx)
+    let out = ctx.response
+    out
 }
 
 /// Runs one middleware entry and recurses inward in registration order.
@@ -103,15 +127,29 @@ fn run_from(
     router: view redd.router.Router,
     middlewares: view Vec<MiddlewareEntry>,
     index: u64,
+    terminal: Terminal,
     mut ctx: Context,
 ) {
     if index >= middlewares.len() {
-        // The handler returns a response built on the middleware-seeded one.
-        ctx.response = router.dispatch_into(ctx.request.clone(), ctx.response)
+        match terminal {
+            // Global middleware ends by resolving and dispatching a route.
+            Terminal.Dispatch => {
+                ctx.response = router.dispatch_into(ctx.request.clone(), ctx.response)
+            },
+            // Route middleware ends by invoking the matched handler.
+            Terminal.Route { index: route_index } => {
+                ctx.response = router.invoke_route(route_index, ctx.request.clone(), ctx.response)
+            },
+        }
         return
     }
     let entry = middlewares[index]
-    let next = Next { router: router, middlewares: middlewares, index: index + 1 }
+    let next = Next {
+        router: router,
+        middlewares: middlewares,
+        index: index + 1,
+        terminal: terminal,
+    }
     let invoke = entry.invoke
     invoke(mut ctx, next, entry.raw)
 }
