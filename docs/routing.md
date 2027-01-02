@@ -38,7 +38,7 @@ Pattern rules:
 - `*wildcard` must be the last segment. It matches zero or more remaining
   segments, joined with `/`.
 - Markers must start a segment. `/x/:id` is valid; `/x=:id` is not.
-- Query strings are not part of route patterns. Use `req.query`.
+- Query strings are not part of route patterns. Use `ctx.request.query`.
 
 Example: `/files/*path` matches `/files`, `/files/a`, and `/files/a/b.txt`. The
 captured `path` values are `""`, `"a"`, and `"a/b.txt"`.
@@ -69,15 +69,16 @@ Equal specificity keeps registration order.
 ## Reading parameters
 
 ```rust
-let id = req.param("id") ?? "unknown"
-let tab = req.param_or("tab", "posts")
+let id = ctx.param("id") ?? "unknown"
+let tab = ctx.request.param_or("tab", "posts")
 ```
 
-`req.param(name)` returns `Option<str>`. `req.param_or(name, fallback)` returns
-the fallback when the parameter is missing.
+`ctx.param(name)` and `ctx.request.param(name)` return `Option<str>`.
+`ctx.request.param_or(name, fallback)` returns the fallback when the parameter
+is missing.
 
 For a wildcard route `/files/*path`, a request to `/files/docs/readme.md`
-gives `req.param("path") == .Some("docs/readme.md")`.
+gives `ctx.request.param("path") == .Some("docs/readme.md")`.
 
 ## Conflicts and errors
 
@@ -109,16 +110,24 @@ builds a request from a target such as `/users/7?tab=posts` and dispatches it.
 
 ## Handlers
 
-Handlers use this shape:
+Handlers take a `redd.Context` and return a `redd.Response`:
 
 ```rust
-fn handler(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ok")
+fn handler(ctx: redd.Context) -> redd.Response {
+    ctx.status(201).set_header("X-Example", "yes").text("ok")
 }
 ```
 
+`ctx.request` is the incoming `redd.http.Request`, and `ctx.response` is the
+middleware-seeded baseline response. Terminal helpers such as `ctx.text`,
+`ctx.html`, `ctx.json`, `ctx.empty`, and `ctx.redirect` clone that baseline and
+return the response. `ctx.status` and `ctx.set_header` return an updated
+context for chaining.
+
 Stored handlers are function pointers. They cannot capture locals or declare
-failures.
+`fails` in Blood v0.0.26. Keep failing logic in a helper with a `fails` clause
+and catch it in an infallible wrapper handler; see
+[Handler failures](errors.md#handler-failures).
 
 Previous: [Getting Started](getting-started.md).
 Next: [Middleware](middleware.md).

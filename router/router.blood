@@ -26,7 +26,7 @@ pub fn Router.add(
     mut router: Router,
     method: redd.http.Method,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     let segments = parse_pattern(pattern)?
     for route in router.routes {
@@ -52,36 +52,36 @@ pub fn Router.add(
 }
 
 /// Registers a GET route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.get(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.get(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Get, pattern, handler)?
 }
 
 /// Registers a POST route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.post(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.post(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Post, pattern, handler)?
 }
 
 /// Registers a PUT route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.put(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.put(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Put, pattern, handler)?
 }
 
 /// Registers a PATCH route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.patch(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.patch(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Patch, pattern, handler)?
 }
 
 /// Registers a DELETE route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.delete(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.delete(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Delete, pattern, handler)?
 }
 
 /// Registers a HEAD route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.head(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.head(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Head, pattern, handler)?
 }
 
 /// Registers an OPTIONS route, rejecting invalid, duplicate, or conflicting patterns.
-pub fn Router.options(mut router: Router, pattern: str, handler: fn(redd.http.Request, mut redd.http.Response)) fails { redd.errors.RouterError } {
+pub fn Router.options(mut router: Router, pattern: str, handler: fn(redd.Context) -> redd.Response) fails { redd.errors.RouterError } {
     router.add(redd.http.Method.Options, pattern, handler)?
 }

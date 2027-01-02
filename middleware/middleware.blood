@@ -3,7 +3,7 @@ namespace redd.middleware
 /// Request and response state handed to each middleware.
 pub struct Context {
     pub request: redd.http.Request,
-    pub response: redd.http.Response,
+    pub response: redd.Response,
 }
 
 /// The rest of the onion after a middleware.
@@ -91,8 +91,8 @@ pub fn run(
     router: view redd.router.Router,
     middlewares: view Vec<MiddlewareEntry>,
     move request: redd.http.Request,
-) -> redd.http.Response {
-    let ctx = Context { request: move request, response: redd.http.Response.new() }
+) -> redd.Response {
+    let ctx = Context { request: move request, response: redd.Response.new() }
     run_from(router, middlewares, 0u64, mut ctx)
     let response = ctx.response
     response
@@ -106,7 +106,8 @@ fn run_from(
     mut ctx: Context,
 ) {
     if index >= middlewares.len() {
-        router.dispatch_into(ctx.request.clone(), mut ctx.response)
+        // The handler returns a response built on the middleware-seeded one.
+        ctx.response = router.dispatch_into(ctx.request.clone(), ctx.response)
         return
     }
     let entry = middlewares[index]

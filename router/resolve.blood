@@ -49,35 +49,40 @@ pub fn Router.resolve(router: Router, method: redd.http.Method, path: str) -> Re
     }
 }
 
-/// Dispatches a request, writing the handler outcome or 404/405 into `response`.
+/// Runs the matched handler with a context seeded by outer middleware and returns its response.
 pub fn Router.dispatch_into(
     router: Router,
     move request: redd.http.Request,
-    mut response: redd.http.Response,
-) {
+    response: redd.Response,
+) -> redd.Response {
     match router.resolve(request.method, request.path) {
         Resolved.Found { handler, params } => {
-            // Handlers receive the captured params and the response built by outer layers.
+            // Handlers receive captured params plus the baseline response from middleware.
             request.params = params
+            let ctx = redd.Context { request: move request, response: response.clone() }
             let run = handler
-            run(request, mut response)
-            apply_pending_html(router, mut response)
+            let returned = run(ctx).clone()
+            apply_pending_html(router, mut returned)
+            returned
         },
         Resolved.NotFound => {
-            response.status(404)
-            response.text("Not Found")
+            let out = response.clone()
+            out.status(404)
+            out.text("Not Found")
+            out
         },
         Resolved.MethodNotAllowed { allowed } => {
-            response.status(405)
-            response.set_header("Allow", allowed)
-            response.text("Method Not Allowed")
+            let out = response.clone()
+            out.status(405)
+            out.set_header("Allow", allowed)
+            out.text("Method Not Allowed")
+            out
         },
     }
 }
 
 /// Dispatches a request into a fresh response, running the matched handler or producing 404/405.
-pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.http.Response {
-    let response = redd.http.Response.new()
-    router.dispatch_into(move request, mut response)
-    response
+pub fn Router.dispatch(router: Router, move request: redd.http.Request) -> redd.Response {
+    let response = redd.Response.new()
+    router.dispatch_into(move request, response)
 }

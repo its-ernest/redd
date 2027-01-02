@@ -14,12 +14,12 @@ blood add github.com/its-ernest/redd
 ```rust
 namespace app
 
-fn hello(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("Hello, World!")
+fn hello(ctx: redd.Context) -> redd.Response {
+    ctx.text("Hello, World!")
 }
 
-fn home(req: redd.http.Request, mut res: redd.http.Response) {
-    res.html("views/index.html")
+fn home(ctx: redd.Context) -> redd.Response {
+    ctx.html("views/index.html")
 }
 
 pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.sys.Fs } fails { redd.errors.RouterError, redd.errors.ServerError, redd.errors.RenderError } {
@@ -39,8 +39,12 @@ pub fn main() needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, s
 `post`, `put`, `patch`, `delete`, `head`, or `options`. Use `app.route` for
 other methods.
 
-Handlers receive a `redd.http.Request` and fill a `redd.http.Response`.
-Stored handlers cannot capture locals or declare failures.
+Handlers have the shape `fn(ctx: redd.Context) -> redd.Response`. The context
+carries the incoming `redd.http.Request` on `ctx.request` and returns a
+`redd.Response`. Blood v0.0.26 cannot store function pointers that declare
+`fails`, so stored handlers are infallible; see
+[Handler failures](errors.md#handler-failures) for a wrapper pattern around
+failing helpers.
 
 Route setup fails with `redd.errors.RouterError`. HTML loading fails with
 `redd.errors.RenderError` and needs `std.sys.Fs`. Serving fails with
@@ -59,18 +63,26 @@ line, or multiline ASCII banner. A trailing newline is added when missing.
 ## Build a response
 
 ```rust
-res.status(201)
-res.set_header("X-Example", "yes")
-res.text("created")
+fn created(ctx: redd.Context) -> redd.Response {
+    ctx.status(201)
+        .set_header("X-Example", "yes")
+        .text("created")
+}
 ```
 
-Other helpers:
+`ctx.status(code)` and `ctx.set_header(name, value)` return a new context with
+the middleware-seeded baseline response updated, so they can be chained before
+one of the terminal helpers:
 
-- `res.text(body)` sets a plain text body and default `Content-Type`.
-- `res.html(path)` renders a loaded HTML file and sets `Content-Type`.
-- `res.json(body)` sets a raw JSON body and `Content-Type`.
-- `res.empty(code)` sets an empty body and status.
-- `res.redirect(location, code)` sets a redirect status and `Location`.
+- `ctx.text(body)` sets a plain text body and default `Content-Type`.
+- `ctx.html(path)` renders a loaded HTML file and sets `Content-Type`.
+- `ctx.json(body)` sets a raw JSON body and `Content-Type`.
+- `ctx.empty(code)` sets an empty body and status.
+- `ctx.redirect(location, code)` sets a redirect status and `Location`.
+
+Each terminal helper returns a `redd.Response`. `ctx.response` holds the
+baseline response created by outer middleware, including queued logs and
+timeout policy; the helpers clone and update it so middleware state survives.
 
 Handlers cannot read files themselves, so load HTML files during setup:
 
@@ -80,17 +92,19 @@ app.load_html_dir("views")?
 ```
 
 `app.load_html(path)` reads one file. `app.load_html_dir(root)` loads every
-`.html` and `.htm` file below `root`. Then `res.html("views/index.html")`
+`.html` and `.htm` file below `root`. Then `ctx.html("views/index.html")`
 responds with the cached content. A path that was not loaded returns
 `500`.
 
 ## Read a request
 
-- `req.method`, `req.path`, and `req.query` hold the parsed target.
-- `req.params` holds captured route values.
-- `req.param("id")` returns `Option<str>`.
-- `req.param_or("id", "none")` returns a fallback when missing.
-- `req.header("x-trace")` looks up a header case-insensitively.
+- `ctx.request.method`, `ctx.request.path`, and `ctx.request.query` hold the
+  parsed target.
+- `ctx.request.params` holds captured route values.
+- `ctx.param("id")` or `ctx.request.param("id")` returns `Option<str>`.
+- `ctx.request.param_or("id", "none")` returns a fallback when missing.
+- `ctx.header("x-trace")` or `ctx.request.header("x-trace")` looks up a header
+  case-insensitively.
 
 ## Run the example
 

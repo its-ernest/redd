@@ -1,13 +1,13 @@
 namespace redd
 
 /// Test handler that returns a fixed greeting.
-fn index(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("Hello, World!")
+fn index(ctx: redd.Context) -> redd.Response {
+    ctx.text("Hello, World!")
 }
 
 /// Test handler that echoes the captured `id` parameter.
-fn user(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("user ${req.param("id") ?? "?"}")
+fn user(ctx: redd.Context) -> redd.Response {
+    ctx.text("user ${ctx.request.param("id") ?? "?"}")
 }
 
 test "app registers and dispatches routes" {
@@ -26,9 +26,9 @@ test "app registers and dispatches routes" {
 
 test "inline handlers and all verbs" {
     let app = App.new()
-    app.get("/hi", { _req, res => res.text("hi") })?
-    app.post("/hi", { _req, mut res => { res.status(201); res.text("made") } })?
-    app.put("/hi", { _req, mut res => res.text("put") })?
+    app.get("/hi", { ctx => ctx.text("hi") })?
+    app.post("/hi", { ctx => ctx.status(201).text("made") })?
+    app.put("/hi", { ctx => ctx.text("put") })?
 
     let got = app.dispatch(redd.http.Method.Get, "/hi")
     assert got.body == "hi"

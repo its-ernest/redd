@@ -1,24 +1,24 @@
 namespace redd.hardening_middleware_tests
 
 /// Test handler that writes `ok`.
-fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ok")
+fn ok_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("ok")
 }
 
 /// Test handler that marks that it ran with a `ran` body.
-fn ran_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ran")
+fn ran_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("ran")
 }
 
 /// Test handler that sets its own Vary and frame headers.
-fn header_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.set_header("Vary", "Accept-Encoding")
-    res.set_header("X-Frame-Options", "SAMEORIGIN")
-    res.text("ok")
+fn header_handler(ctx: redd.Context) -> redd.Response {
+    ctx.set_header("Vary", "Accept-Encoding")
+        .set_header("X-Frame-Options", "SAMEORIGIN")
+        .text("ok")
 }
 
 /// Returns whether a response has no CORS headers.
-fn has_no_cors(res: redd.http.Response) -> bool {
+fn has_no_cors(res: redd.Response) -> bool {
     res.header("Access-Control-Allow-Origin") is .None
         && res.header("Access-Control-Allow-Credentials") is .None
         && res.header("Access-Control-Allow-Methods") is .None

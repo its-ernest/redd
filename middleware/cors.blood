@@ -36,7 +36,7 @@ fn is_preflight(request: redd.http.Request) -> bool {
 
 /// Adds the configured CORS headers when the request origin is allowed.
 fn apply_cors_headers(
-    mut response: redd.http.Response,
+    mut response: redd.Response,
     request: redd.http.Request,
     cors: CORS,
     preflight: bool,
@@ -87,7 +87,7 @@ fn allowed_origin(origin: str, cors: CORS) -> Option<str> {
 }
 
 /// Ensures `Vary: Origin` is present without discarding other Vary tokens.
-fn ensure_vary_origin(mut response: redd.http.Response) {
+fn ensure_vary_origin(mut response: redd.Response) {
     match response.header("Vary") {
         .Some(current) => {
             if current == "*" || vary_has_origin(current) {

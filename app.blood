@@ -36,7 +36,7 @@ pub fn App.route(
     mut app: App,
     method: redd.http.Method,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.add(method, pattern, handler)?
 }
@@ -45,7 +45,7 @@ pub fn App.route(
 pub fn App.get(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.get(pattern, handler)?
 }
@@ -54,7 +54,7 @@ pub fn App.get(
 pub fn App.post(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.post(pattern, handler)?
 }
@@ -63,7 +63,7 @@ pub fn App.post(
 pub fn App.put(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.put(pattern, handler)?
 }
@@ -72,7 +72,7 @@ pub fn App.put(
 pub fn App.patch(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.patch(pattern, handler)?
 }
@@ -81,7 +81,7 @@ pub fn App.patch(
 pub fn App.delete(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.delete(pattern, handler)?
 }
@@ -90,7 +90,7 @@ pub fn App.delete(
 pub fn App.head(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.head(pattern, handler)?
 }
@@ -99,12 +99,12 @@ pub fn App.head(
 pub fn App.options(
     mut app: App,
     pattern: str,
-    handler: fn(redd.http.Request, mut redd.http.Response),
+    handler: fn(redd.Context) -> redd.Response,
 ) fails { redd.errors.RouterError } {
     app.router.options(pattern, handler)?
 }
 
-/// Loads an HTML file into the app page cache for `res.html(path)` rendering.
+/// Loads an HTML file into the app page cache for `ctx.html(path)` rendering.
 pub fn App.load_html(mut app: App, path: str) needs { std.sys.Fs } fails { redd.errors.RenderError } {
     app.router.load_html(path)?
 }
@@ -125,12 +125,12 @@ pub fn App.resolve(app: App, method: redd.http.Method, path: str) -> redd.router
 }
 
 /// Runs a request through the middleware stack, routing, and its handler.
-pub fn App.handle(app: App, move request: redd.http.Request) -> redd.http.Response {
+pub fn App.handle(app: App, move request: redd.http.Request) -> redd.Response {
     redd.middleware.run(app.router, app.middlewares, move request)
 }
 
 /// Convenience dispatch for a method and target such as `/users/7?tab=posts`.
-pub fn App.dispatch(app: App, method: redd.http.Method, target: str) -> redd.http.Response {
+pub fn App.dispatch(app: App, method: redd.http.Method, target: str) -> redd.Response {
     let request = redd.http.Request.new(method, target)
     app.handle(move request)
 }

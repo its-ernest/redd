@@ -38,7 +38,7 @@ impl Middleware for SecureHeaders {
 }
 
 /// Sets a response header unless the configured value is empty.
-fn set_if_present(mut response: redd.http.Response, name: str, value: str) {
+fn set_if_present(mut response: redd.Response, name: str, value: str) {
     if !value.is_empty() {
         response.set_header(name, value)
     }

@@ -94,12 +94,17 @@ returning.
 
 - `ctx.request`: the incoming `redd.http.Request`, which can be modified before
   routing.
-- `ctx.response`: the response being built. Middleware enters with an empty
-  `200` response, and the handler writes into it.
+- `ctx.response`: the response state shared between middleware layers. It starts
+  as an empty `200` response. Middleware can set headers or fields before or
+  after calling `next`.
 
 Call `next.call(mut ctx)` to continue through the remaining middleware to the
-matched route handler, including its `404` or `405` handling. Code before the
-call runs on the way in; code after it runs on the way out and sees the result.
+matched route handler, including its `404` or `405` handling. The handler
+receives a separate `redd.Context` containing the request and a cloned baseline
+of `ctx.response`; its returned `redd.Response` becomes `ctx.response` for
+outer middleware. This preserves headers, logs, and timeout policy set by
+middleware. Code before the call runs on the way in; code after it runs on the
+way out and sees the final response.
 
 Return without calling `next` to short-circuit inner layers and the handler:
 

@@ -1,13 +1,13 @@
 namespace redd.server
 
 /// Test handler that returns a fixed greeting.
-fn test_hello(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("hello")
+fn test_hello(ctx: redd.Context) -> redd.Response {
+    ctx.text("hello")
 }
 
 /// Test handler that echoes the captured `id` parameter.
-fn test_user(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("user ${req.param("id") ?? "?"}")
+fn test_user(ctx: redd.Context) -> redd.Response {
+    ctx.text("user ${ctx.request.param("id") ?? "?"}")
 }
 
 test "translates a Blood wire request into a redd request" {
@@ -57,7 +57,7 @@ test "server handler rejects QUERY with 501 before body" {
 }
 
 test "translates a redd response for Blood's writer" {
-    let res = redd.http.Response.new()
+    let res = redd.Response.new()
     res.status(201)
     res.set_header("X-Test", "yes")
     res.text("hello")

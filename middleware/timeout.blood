@@ -28,10 +28,10 @@ impl Middleware for Timeout {
 }
 
 /// Replaces an over-budget response with the configured timeout response.
-pub fn enforce_timeout(move response: redd.http.Response, elapsed_ns: u64) -> redd.http.Response {
+pub fn enforce_timeout(move response: redd.Response, elapsed_ns: u64) -> redd.Response {
     if response.pending_timeout is .Some(policy) {
         if over_budget(elapsed_ns, policy.after_ms) {
-            let timed_out = redd.http.Response.new()
+            let timed_out = redd.Response.new()
             timed_out.status(policy.status)
             timed_out.text(policy.message)
             // Preserve queued log records and align them with the final status.

@@ -1,31 +1,30 @@
 namespace redd.middleware
 
 /// Test handler that returns a plain `ok` body.
-fn test_ok(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ok")
+fn test_ok(ctx: redd.Context) -> redd.Response {
+    ctx.text("ok")
 }
 
 /// Test handler that returns a server error status for logger level tests.
-fn test_500(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.status(500)
-    res.text("boom")
+fn test_500(ctx: redd.Context) -> redd.Response {
+    ctx.status(500).text("boom")
 }
 
 /// Test handler that records that it ran.
-fn test_rewritten(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("rewritten")
+fn test_rewritten(ctx: redd.Context) -> redd.Response {
+    ctx.text("rewritten")
 }
 
 /// Appends `tag` to the response's `X-Trace` header for onion-order checks.
-fn append_trace(mut res: redd.http.Response, tag: str) {
+fn append_trace(mut res: redd.Response, tag: str) {
     let current = res.header("X-Trace") ?? ""
     res.set_header("X-Trace", "${current}${tag}")
 }
 
 /// Handler that appends `h` to the response trace.
-fn trace_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    append_trace(mut res, "h")
-    res.text("ok")
+fn trace_handler(ctx: redd.Context) -> redd.Response {
+    let current = ctx.response.header("X-Trace") ?? ""
+    ctx.set_header("X-Trace", "${current}h").text("ok")
 }
 
 /// Outer middleware component that tags before and after the inner stack.

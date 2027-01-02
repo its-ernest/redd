@@ -30,10 +30,11 @@ their own `package.blood` for a deliberate package boundary.
 | Path | Namespace | Role |
 | --- | --- | --- |
 | `app.blood` | `redd` | `App` facade over routing and dispatch |
+| `context.blood` | `redd` | Handler-facing `Context` and chainable response helpers |
+| `response.blood` | `redd` | `Response` builder and header helpers |
 | `serve.blood` | `redd` | `ServeConfig` and `App.serve` |
 | `server.blood` | `redd.server` | Blood `http.Handler` adapter (`ServerHandler`) |
-| `main.blood` | `redd` | Package entry point and smoke test |
-| `http/` | `redd.http` | HTTP request/response primitives |
+| `http/` | `redd.http` | HTTP request primitives |
 | `router/` | `redd.router` | Route parsing, matching, and dispatch |
 | `errors/` | `redd.errors` | Typed error categories |
 | `_examples/quickstart/` | `redd._examples.quickstart` | Runnable server example |
@@ -82,8 +83,10 @@ Namespace rules:
 - Declare failures explicitly: `fails { redd.errors.RouterError }`. Use `?` to
   propagate, `??` for defaults, and `try`/`catch` to handle.
 - Stored handlers use the current function-pointer shape:
-  `fn(redd.http.Request, mut redd.http.Response)`. Do not assume handlers can
-  capture locals or declare failures without a design proposal.
+  `fn(redd.Context) -> redd.Response`. Handlers cannot capture locals. Blood
+  v0.0.26 cannot store function pointers declaring `fails`, so keep failing
+  logic in a `fails` helper and catch it in an infallible wrapper handler; do
+  not assume handlers can declare failures without a design proposal.
 - Keep error types in the category that owns the failure. New variants need a
   category mapping, status mapping, and tests.
 - Avoid placeholder APIs, silent behavior changes, and undocumented

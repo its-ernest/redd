@@ -24,7 +24,7 @@ pub fn Router.load_html_dir(mut router: Router, root: str) needs { std.sys.Fs } 
 }
 
 /// Replaces a response's marked HTML path with cached file contents, or a 500 body.
-fn apply_pending_html(router: Router, mut response: redd.http.Response) {
+fn apply_pending_html(router: Router, mut response: redd.Response) {
     let path = match response.pending_html.clone() {
         .Some(path) => path,
         .None => return,

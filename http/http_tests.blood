@@ -42,7 +42,7 @@ test "request params and headers" {
 }
 
 test "response builders set status, body and headers" {
-    let res = Response.new()
+    let res = redd.Response.new()
     res.text("hello")
     assert res.status == 200
     assert res.body == "hello"

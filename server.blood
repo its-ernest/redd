@@ -71,7 +71,7 @@ fn request_from_wire(req: http.WireRequest, rx: [u8]) -> Option<redd.http.Reques
 }
 
 /// Converts a redd response into Blood's response value for `http.write_response`.
-fn response_to_http(move response: redd.http.Response) -> http.Response {
+fn response_to_http(move response: redd.Response) -> http.Response {
     // Blood carries Content-Type separately from the raw header block.
     let content_type = response.header("Content-Type") ?? ""
     let lines = std.text.with_capacity(0)
@@ -105,7 +105,7 @@ fn response_to_http(move response: redd.http.Response) -> http.Response {
 
 /// Writes a 501 response and closes the connection for unsupported methods.
 fn write_not_implemented(date: [u8], mut tx: std.bytes.Bytes) {
-    let response = redd.http.Response.new()
+    let response = redd.Response.new()
     response.status(501)
     response.text("Not Implemented")
     http.write_response(mut tx, response_to_http(move response), date, true, http.BodyMode.Full)

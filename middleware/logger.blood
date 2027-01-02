@@ -67,7 +67,7 @@ priv struct JsonLog {
 
 /// Appends a log record after routing when the response meets the logger's level.
 fn record_request<S: Skipper + std.Storable>(
-    mut response: redd.http.Response,
+    mut response: redd.Response,
     logger: Logger<S>,
     move method: str,
     move target: str,

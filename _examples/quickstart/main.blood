@@ -1,24 +1,23 @@
 namespace redd._examples.quickstart
 
 /// Handles `GET /` with a fixed greeting.
-fn hello(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("Hello, World!")
+fn hello(ctx: redd.Context) -> redd.Response {
+    ctx.text("Hello, World!")
 }
 
 /// Handles `GET /users/:id` and echoes the captured id.
-fn user(req: redd.http.Request, mut res: redd.http.Response) {
-    res.status(201)
-    res.text("user ${req.param("id") ?? "unknown"}")
+fn user(ctx: redd.Context) -> redd.Response {
+    ctx.status(201).text("user ${ctx.request.param("id") ?? "unknown"}")
 }
 
 /// Handles `GET /files/*path` and echoes the captured path.
-fn file(req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("file: ${req.param("path") ?? ""}")
+fn file(ctx: redd.Context) -> redd.Response {
+    ctx.text("file: ${ctx.request.param("path") ?? ""}")
 }
 
 /// Handles `GET /page` by rendering the preloaded HTML file.
-fn page(req: redd.http.Request, mut res: redd.http.Response) {
-    res.html("_examples/quickstart/index.html")
+fn page(ctx: redd.Context) -> redd.Response {
+    ctx.html("_examples/quickstart/index.html")
 }
 
 /// Middleware component that adds a framework marker header to every response.

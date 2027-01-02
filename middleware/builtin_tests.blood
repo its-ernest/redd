@@ -1,31 +1,30 @@
 namespace redd.builtin_middleware_tests
 
 /// Test handler that writes `ok`.
-fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ok")
+fn ok_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("ok")
 }
 
 /// Test handler that writes `healthy`.
-fn health_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("healthy")
+fn health_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("healthy")
 }
 
 /// Test handler that echoes the request ID header into the body.
-fn echo_id_handler(req: redd.http.Request, mut res: redd.http.Response) {
-    let id = req.header("X-Request-ID") ?? ""
-    res.text(id)
+fn echo_id_handler(ctx: redd.Context) -> redd.Response {
+    let id = ctx.request.header("X-Request-ID") ?? ""
+    ctx.text(id)
 }
 
 /// Test handler that echoes a custom trace ID header into the body.
-fn echo_trace_id_handler(req: redd.http.Request, mut res: redd.http.Response) {
-    let id = req.header("X-Trace-ID") ?? ""
-    res.text(id)
+fn echo_trace_id_handler(ctx: redd.Context) -> redd.Response {
+    let id = ctx.request.header("X-Trace-ID") ?? ""
+    ctx.text(id)
 }
 
 /// Test handler that overwrites Cache-Control before returning.
-fn cache_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.set_header("Cache-Control", "public, max-age=60")
-    res.text("cached")
+fn cache_handler(ctx: redd.Context) -> redd.Response {
+    ctx.set_header("Cache-Control", "public, max-age=60").text("cached")
 }
 
 /// Example skipper that skips health-check requests.
@@ -190,7 +189,7 @@ test "enforce timeout keeps in-budget responses and replaces slow ones" {
 }
 
 test "enforce timeout leaves responses without a policy untouched" {
-    let response = redd.http.Response.new()
+    let response = redd.Response.new()
     response.status(201)
     response.text("plain")
     let res = redd.middleware.enforce_timeout(move response, 999_999_999u64)

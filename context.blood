@@ -1,0 +1,67 @@
+namespace redd
+
+/// Request and response state handed to a route handler.
+/// Response helpers build on the response seeded by outer middleware.
+pub struct Context {
+    pub request: redd.http.Request,
+    pub response: redd.Response,
+}
+
+/// Returns a context with the baseline response status changed for chaining.
+pub fn Context.status(ctx: Context, code: u16) -> Context {
+    let response = ctx.response.clone()
+    response.status(code)
+    Context { request: ctx.request.clone(), response: response }
+}
+
+/// Returns a context with a baseline response header set or replaced.
+pub fn Context.set_header(ctx: Context, name: str, value: str) -> Context {
+    let response = ctx.response.clone()
+    response.set_header(name, value)
+    Context { request: ctx.request.clone(), response: response }
+}
+
+/// Returns a text response cloned from the context baseline.
+pub fn Context.text(ctx: Context, body: str) -> redd.Response {
+    let response = ctx.response.clone()
+    response.text(body)
+    response
+}
+
+/// Returns an HTML response for a cached page path.
+pub fn Context.html(ctx: Context, path: str) -> redd.Response {
+    let response = ctx.response.clone()
+    response.html(path)
+    response
+}
+
+/// Returns a JSON response with a raw JSON body.
+pub fn Context.json(ctx: Context, body: str) -> redd.Response {
+    let response = ctx.response.clone()
+    response.json(body)
+    response
+}
+
+/// Returns an empty response with the given status code.
+pub fn Context.empty(ctx: Context, code: u16) -> redd.Response {
+    let response = ctx.response.clone()
+    response.empty(code)
+    response
+}
+
+/// Returns a redirect response with the given location and status code.
+pub fn Context.redirect(ctx: Context, location: str, code: u16) -> redd.Response {
+    let response = ctx.response.clone()
+    response.redirect(location, code)
+    response
+}
+
+/// Captured route parameter by name, or `None`.
+pub fn Context.param(ctx: Context, name: str) -> Option<str> {
+    ctx.request.param(name)
+}
+
+/// First request header matching `name` case-insensitively, or `None`.
+pub fn Context.header(ctx: Context, name: str) -> Option<str> {
+    ctx.request.header(name)
+}

@@ -1,10 +1,10 @@
-namespace redd.http
+namespace redd
 
 /// A response built by a handler and returned by the router.
 @derive(Eq, Show)
 pub struct Response {
     pub status: u16,
-    pub headers: Vec<Header>,
+    pub headers: Vec<redd.http.Header>,
     pub body: str,
     /// HTML file path waiting for the router to fill the body from loaded pages.
     pub pending_html: Option<str> = .None,
@@ -33,8 +33,7 @@ pub fn Response.text(mut response: Response, body: str) {
     }
 }
 
-/// Marks an HTML file path for rendering and sets the HTML media type. The router
-/// replaces the body with file contents loaded through the app.
+/// Marks an HTML file path for rendering and sets the HTML Content-Type.
 pub fn Response.html(mut response: Response, path: str) {
     response.body = ""
     response.pending_html = .Some(path.clone())
@@ -81,5 +80,5 @@ pub fn Response.set_header(mut response: Response, name: str, value: str) {
             return
         }
     }
-    response.headers.push(Header { name: name.clone(), value: value.clone() })
+    response.headers.push(redd.http.Header { name: name.clone(), value: value.clone() })
 }

@@ -1,0 +1,104 @@
+namespace redd
+
+/// Test handler that builds a JSON response.
+fn json_handler(ctx: redd.Context) -> redd.Response {
+    ctx.json("{\"ok\":true}")
+}
+
+/// Test handler that returns a 204 empty response.
+fn empty_handler(ctx: redd.Context) -> redd.Response {
+    ctx.empty(204)
+}
+
+/// Test handler that redirects to `/next`.
+fn redirect_handler(ctx: redd.Context) -> redd.Response {
+    ctx.redirect("/next", 302)
+}
+
+/// Test handler that chains status and headers onto a text response.
+fn chained_handler(ctx: redd.Context) -> redd.Response {
+    ctx.status(202)
+        .set_header("X-One", "1")
+        .set_header("X-Two", "2")
+        .text("chained")
+}
+
+/// Test handler that echoes a route parameter and request header.
+fn inspect_handler(ctx: redd.Context) -> redd.Response {
+    let id = ctx.param("id") ?? "none"
+    let trace = ctx.header("X-Trace") ?? "none"
+    ctx.text("${id}:${trace}")
+}
+
+/// Failure returned by the test helper when a route parameter is missing.
+@derive(Copy, Eq, Show)
+enum LookupError { MissingId }
+
+/// Failing helper that rejects a request without a route parameter.
+fn checked_user(ctx: redd.Context) -> redd.Response fails { LookupError } {
+    let id = ctx.param("id") ?? ""
+    if id.is_empty() {
+        fail LookupError.MissingId
+    }
+    ctx.text("user $id")
+}
+
+/// Infallible wrapper that maps `checked_user` failures to responses.
+fn checked_user_handler(ctx: redd.Context) -> redd.Response {
+    checked_user(ctx) catch {
+        LookupError.MissingId => ctx.status(400).text("invalid user"),
+    }
+}
+
+test "context response helpers set bodies statuses headers and redirects" {
+    let app = App.new()
+    app.get("/json", json_handler)?
+    app.get("/empty", empty_handler)?
+    app.get("/redirect", redirect_handler)?
+    app.get("/chain", chained_handler)?
+
+    let json = app.dispatch(redd.http.Method.Get, "/json")
+    assert json.status == 200
+    assert json.body == "{\"ok\":true}"
+    assert json.header("Content-Type") == .Some("application/json")
+
+    let empty = app.dispatch(redd.http.Method.Get, "/empty")
+    assert empty.status == 204
+    assert empty.body == ""
+    assert empty.header("Content-Type") is .None
+
+    let redirect = app.dispatch(redd.http.Method.Get, "/redirect")
+    assert redirect.status == 302
+    assert redirect.header("Location") == .Some("/next")
+    assert redirect.body == ""
+
+    let chain = app.dispatch(redd.http.Method.Get, "/chain")
+    assert chain.status == 202
+    assert chain.body == "chained"
+    assert chain.header("X-One") == .Some("1")
+    assert chain.header("X-Two") == .Some("2")
+}
+
+test "context request helpers read params and headers" {
+    let app = App.new()
+    app.get("/users/:id", inspect_handler)?
+
+    let request = redd.http.Request.get("/users/42")
+    request.set_header("X-Trace", "abc")
+    let res = app.handle(move request)
+    assert res.body == "42:abc"
+}
+
+test "failing handler helpers can be caught by infallible wrapper handlers" {
+    let app = App.new()
+    app.get("/users/:id", checked_user_handler)?
+    app.get("/check", checked_user_handler)?
+
+    let ok = app.dispatch(redd.http.Method.Get, "/users/7")
+    assert ok.status == 200
+    assert ok.body == "user 7"
+
+    let failed = app.dispatch(redd.http.Method.Get, "/check")
+    assert failed.status == 400
+    assert failed.body == "invalid user"
+}

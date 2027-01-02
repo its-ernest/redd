@@ -1,13 +1,13 @@
 namespace redd
 
 /// Test handler that requests a cached HTML page by path.
-fn html_page(req: redd.http.Request, mut res: redd.http.Response) {
-    res.html("/views/index.html")
+fn html_page(ctx: redd.Context) -> redd.Response {
+    ctx.html("/views/index.html")
 }
 
 /// Test handler that requests an HTML page that was never loaded.
-fn missing_page(req: redd.http.Request, mut res: redd.http.Response) {
-    res.html("/views/missing.html")
+fn missing_page(ctx: redd.Context) -> redd.Response {
+    ctx.html("/views/missing.html")
 }
 
 test "html helper renders content loaded from a file path" {

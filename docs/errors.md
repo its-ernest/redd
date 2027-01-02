@@ -171,6 +171,37 @@ Invalid server, router, client, or middleware configuration:
 | `Conflicting { a, b }` | 500 |
 | `InvalidTls { detail }` | 500 |
 
+## Handler failures
+
+Blood v0.0.26 cannot store function pointers that declare `fails`, so route
+handlers registered with `App.get`, `App.post`, and the other route helpers are
+infallible: `fn(ctx: redd.Context) -> redd.Response`. Put failing work in a
+helper that declares its failures, then catch them in a small infallible
+wrapper handler:
+
+```rust
+fn find_user(ctx: redd.Context) -> redd.Response fails { redd.errors.HttpError } {
+    let id = ctx.param("id") ?? ""
+    if id.is_empty() {
+        fail redd.errors.HttpError.InvalidTarget { value: ctx.request.path.clone() }
+    }
+    ctx.text("user $id")
+}
+
+fn find_user_handler(ctx: redd.Context) -> redd.Response {
+    find_user(ctx) catch {
+        redd.errors.HttpError.InvalidTarget { .. } => ctx.status(400).text("invalid user"),
+        _ => ctx.status(500).text("request failed"),
+    }
+}
+
+app.get("/users/:id", find_user_handler)?
+```
+
+The wrapper can map failures to statuses with `.status_code()` or any other
+response policy. This keeps route registration type-safe without requiring
+support for storing failing function pointers.
+
 ## Using errors
 
 ```rust

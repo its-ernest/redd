@@ -54,25 +54,25 @@ impl redd.middleware.Middleware for Rewrite {
 }
 
 /// Appends `tag` to the response's X-Trace header.
-fn push_trace(mut response: redd.http.Response, tag: str) {
+fn push_trace(mut response: redd.Response, tag: str) {
     let current = response.header("X-Trace") ?? ""
     response.set_header("X-Trace", "${current}${tag}")
 }
 
 /// Route handler that writes `ok`.
-fn ok_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("ok")
+fn ok_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("ok")
 }
 
 /// Route handler that appends `h` to X-Trace and writes `ok`.
-fn trace_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    push_trace(mut res, "h")
-    res.text("ok")
+fn trace_handler(ctx: redd.Context) -> redd.Response {
+    let current = ctx.response.header("X-Trace") ?? ""
+    ctx.set_header("X-Trace", "${current}h").text("ok")
 }
 
 /// Route handler that writes `rewritten`.
-fn rewritten_handler(_req: redd.http.Request, mut res: redd.http.Response) {
-    res.text("rewritten")
+fn rewritten_handler(ctx: redd.Context) -> redd.Response {
+    ctx.text("rewritten")
 }
 
 test "middleware values work with defaults and overrides" {
